@@ -333,9 +333,10 @@ class HomeScreen : public UIScreen {
 
 #ifdef RAK_WISMESHTAP
     // Thin GPS globe (only while GPS on) + BT rune left of battery.
+    // y=0: ST7789 centers 8x8 chrome in the title strip (avoids tip clipping).
     {
-      const int icon_gap = 10;
-      int ix = iconX - 1;
+      const int icon_gap = 12;
+      int ix = iconX - 2;
 #ifdef BLE_PIN_CODE
       ix -= icon_gap;
       if (_task->hasConnection())
@@ -344,13 +345,13 @@ class HomeScreen : public UIScreen {
         display.setColor(UIColor::title_txt);
       else
         display.setColor(UIColor::secondary_txt);
-      display.drawXbm(ix, 1, bluetooth_rune, 8, 8);
+      display.drawXbm(ix, 0, bluetooth_rune, 8, 8);
 #endif
 #if ENV_INCLUDE_GPS == 1
       if (_task->getGPSState()) {
         ix -= icon_gap;
         display.setColor(UIColor::title_txt);
-        display.drawXbm(ix, 1, globe_icon, 8, 8);
+        display.drawXbm(ix, 0, globe_icon, 8, 8);
       }
 #endif
     }

@@ -249,9 +249,10 @@ void ST7789Display::drawXbm(int x, int y, const uint8_t* bits, int w, int h) {
   float icon_sx = (SCALE_X < SCALE_Y) ? SCALE_X : SCALE_Y;
   float icon_sy = icon_sx;
 #ifdef RAK_WISMESHTAP
-  // 8x8 status chrome (bolt/mute/lock) must stay small in the title bar.
+  // 8x8 status chrome (globe/BT/mute/lock) must stay small in the title bar.
   // Larger XBMs (power/advert 32x32) keep the panel min-scale.
-  if (w <= 8 && h <= 8) {
+  bool status_chrome = (w <= 8 && h <= 8);
+  if (status_chrome) {
 #ifdef DISPLAY_STATUS_ICON_SCALE
     icon_sx = DISPLAY_STATUS_ICON_SCALE;
     icon_sy = DISPLAY_STATUS_ICON_SCALE;
@@ -263,6 +264,19 @@ void ST7789Display::drawXbm(int x, int y, const uint8_t* bits, int w, int h) {
 #endif
   uint16_t startX = x * SCALE_X + X_OFFSET;
   uint16_t startY = y * SCALE_Y + Y_OFFSET;
+#ifdef RAK_WISMESHTAP
+  // Status icons: position Y with icon_sy (not SCALE_Y) and pad within the
+  // title strip so glyph tips are not clipped at the panel edge.
+  if (status_chrome) {
+    const float title_h = 12.f * SCALE_Y;
+    const float icon_h = h * icon_sy;
+    float top = (title_h - icon_h) * 0.5f;
+    if (top < 2.f) top = 2.f;  // keep tip clear of the physical top edge
+    startY = (uint16_t)(top + Y_OFFSET);
+    // Keep a little X inset so left/right rune tips are not flush-clipped.
+    startX = (uint16_t)(x * SCALE_X + X_OFFSET);
+  }
+#endif
 
   uint16_t widthInBytes = (w + 7) / 8;
 
