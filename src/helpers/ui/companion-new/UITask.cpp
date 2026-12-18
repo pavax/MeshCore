@@ -560,15 +560,15 @@ public:
     renderBatteryIndicator(display, _task->getBattMilliVolts());
 #endif
 
-    // curr page indicator dots — keep inside the title strip so large body icons
-    // (e.g. Hibernate power) cannot show through the hollow center mid-screen.
+    // curr page indicator dots — below the status strip with a clear gap so they
+    // do not crowd title text / GPS-BT-battery chrome.
     if (UIColor::title_bkg == UIColor::window_bkg) {
       display.setColor(UIColor::title_txt);
     } else {
       display.setColor(UIColor::title_bkg);
     }
 #ifdef RAK_WISMESHTAP
-    int y = 9;   // bottom of 0..12 status/title bar
+    int y = 14;  // under 0..12 title bar (was 9 — too tight under text/icons)
 #else
     int y = 14;  // just under title bar on compact OLED layouts
 #endif
@@ -1023,10 +1023,10 @@ public:
         display.drawTextCentered(display.width() / 2, 34, "hibernating...");
 #ifdef RAK_WISMESHTAP
       } else if (_shutdown_armed) {
-        // Center power icon between title/dots strip and bottom Aktion button.
+        // Center power icon between page-dots and bottom Aktion button.
         // 32px XBM uses isotropic min-scale (2.5) vs layout Y (3.75) → ~21 logical tall.
         const int icon_sz = 32;
-        const int band_top = 13;
+        const int band_top = 18;  // clear of dots at y=14
         const int band_bot = aktionContentCeiling(display);
         const int vis_h = (icon_sz * 2) / 3;
         int y_icon = band_top + (band_bot - band_top - vis_h) / 2;
@@ -1040,7 +1040,7 @@ public:
       } else {
         // Title already in status bar ("Hibernate"); icon vertically centered in body.
         const int icon_sz = 32;
-        const int band_top = 13;
+        const int band_top = 18;  // clear of dots at y=14
         const int band_bot = aktionContentCeiling(display);
         const int vis_h = (icon_sz * 2) / 3;
         int y_icon = band_top + (band_bot - band_top - vis_h) / 2;
