@@ -223,28 +223,21 @@ void ST7789Display::drawRect(int x, int y, int w, int h) {
 }
 
 void ST7789Display::drawXbm(int x, int y, const uint8_t* bits, int w, int h) {
-#ifdef RAK_WISMESHTAP
-  // Status glyphs must stay square; asymmetric SCALE_Y made bolts/battery icons huge.
-  const float sx = (SCALE_X < SCALE_Y) ? SCALE_X : SCALE_Y;
-  const float sy = sx;
-#else
-  const float sx = SCALE_X;
-  const float sy = SCALE_Y;
-#endif
-  uint16_t startX = x * sx + X_OFFSET;
-  uint16_t startY = y * sy + Y_OFFSET;
+  // Uses SCALE_X / SCALE_Y (TAP sets both to 2.5 for isotropic glyphs/rects).
+  uint16_t startX = x * SCALE_X + X_OFFSET;
+  uint16_t startY = y * SCALE_Y + Y_OFFSET;
 
   uint16_t widthInBytes = (w + 7) / 8;
 
   for (uint16_t by = 0; by < h; by++) {
-    int y1 = startY + (int)(by * sy);
-    int y2 = startY + (int)((by + 1) * sy);
+    int y1 = startY + (int)(by * SCALE_Y);
+    int y2 = startY + (int)((by + 1) * SCALE_Y);
     int block_h = y2 - y1;
     if (block_h < 1) block_h = 1;
 
     for (uint16_t bx = 0; bx < w; bx++) {
-      int x1 = startX + (int)(bx * sx);
-      int x2 = startX + (int)((bx + 1) * sx);
+      int x1 = startX + (int)(bx * SCALE_X);
+      int x2 = startX + (int)((bx + 1) * SCALE_X);
       int block_w = x2 - x1;
       if (block_w < 1) block_w = 1;
 

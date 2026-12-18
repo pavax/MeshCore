@@ -25,6 +25,8 @@ Default BLE PIN: **123456** (forced static via `BLE_FORCE_STATIC_PIN` — stock 
 
 Clock: RTC is UTC; TFT applies `tz_offset` (default **+1** for Europe/Zurich winter CET). Summer CEST: `set tz.offset 2` (or app setting).
 
+Display: companion UI is 128×64 (2:1). Panel is 320×240 (4:3). Scales are **isotropic 2.5×** so icons stay round; thin black bars top/bottom (not stretched).
+
 Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firmware** → select the OTA **`.zip`** (not UF2).
 
 ## Phase 1 scope
