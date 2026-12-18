@@ -33,6 +33,25 @@
   #define PRESS_LABEL "long press"
 #endif
 
+// Short center-action hints (avoid cryptic "toggle: tap").
+#ifdef RAK_WISMESHTAP
+  #define HINT_TOGGLE   "Mitte: ein/aus"
+  #define HINT_ADVERT   "Mitte: senden"
+  #define HINT_ENABLE   "Mitte: einschalten"
+  #define HINT_OPEN     "Mitte: oeffnen"
+  #define HINT_DISCOVER "Mitte: suchen"
+  #define HINT_HIBERNATE "Mitte: Ruhemodus"
+  #define HINT_AGAIN    "Nochmals Mitte"
+#else
+  #define HINT_TOGGLE   "Center: on/off"
+  #define HINT_ADVERT   "Center: send"
+  #define HINT_ENABLE   "Center: enable"
+  #define HINT_OPEN     "Center: open"
+  #define HINT_DISCOVER "Center: discover"
+  #define HINT_HIBERNATE "Center: hibernate"
+  #define HINT_AGAIN    "Center again"
+#endif
+
 #if UI_HAS_TOUCH
   #include <helpers/ui/FT6336Touch.h>
   #include "VirtualKeyboard.h"
@@ -142,6 +161,15 @@ static void formatFixAge(char* buf, size_t size, uint32_t seconds) {
     snprintf(buf, size, "%luh", (unsigned long)(seconds / 3600));
   }
 }
+
+#ifdef RAK_WISMESHTAP
+// "Alter 45s" / "Alter 12m" — readable on the GPS status row.
+static void formatFixAgeLabel(char* buf, size_t size, uint32_t seconds) {
+  char age[12];
+  formatFixAge(age, sizeof(age), seconds);
+  snprintf(buf, size, "Alter %s", age);
+}
+#endif
 #endif
 
 struct AdvertPath {
@@ -572,7 +600,7 @@ public:
       sprintf(tmp, "unread:%d", _task->getMsgCount());
       display.drawTextCentered(display.width() / 2, 42, tmp);
       display.setColor(UIColor::secondary_txt);
-      display.drawTextCentered(display.width() / 2, 54, "open: " PRESS_LABEL);
+      display.drawTextCentered(display.width() / 2, 54, HINT_OPEN);
 #endif
     } else if (_page == HomePage::RADIO) {
       display.setColor(UIColor::primary_txt);
@@ -601,13 +629,13 @@ public:
           32, 32);
       display.setColor(UIColor::secondary_txt);
       display.setTextSize(1);
-      display.drawTextCentered(display.width() / 2, 64 - 11, "toggle: " PRESS_LABEL);
+      display.drawTextCentered(display.width() / 2, 64 - 11, HINT_TOGGLE);
 #endif
     } else if (_page == HomePage::ADVERT) {
       display.setColor(UIColor::corp_blue);
       display.drawXbm((display.width() - 32) / 2, 18, advert_icon, 32, 32);
       display.setColor(UIColor::secondary_txt);
-      display.drawTextCentered(display.width() / 2, 64 - 11, "advert: " PRESS_LABEL);
+      display.drawTextCentered(display.width() / 2, 64 - 11, HINT_ADVERT);
 #if ENV_INCLUDE_GPS == 1
     } else if (_page == HomePage::GPS) {
       LocationProvider* nmea = sensors.getLocationProvider();
@@ -616,17 +644,38 @@ public:
       bool gps_state = _task->getGPSState();
       bool hw_gps_state = nmea != NULL && nmea->isHardwareEnabled();
       uint32_t period = nmea != NULL ? nmea->getGpsPeriod() : 0;
-      char fix_buf[12] = "";
+      char fix_buf[20] = "";
       bool hasFix = false;
       if (nmea != NULL) {
         uint32_t fix_age = nmea->getLastFixAge();
         if (fix_age == UINT32_MAX) {
+#ifdef RAK_WISMESHTAP
+          strcpy(fix_buf, "kein Fix");
+#else
           strcpy(fix_buf, "no fix");
+#endif
         } else {
+#ifdef RAK_WISMESHTAP
+          formatFixAgeLabel(fix_buf, sizeof(fix_buf), fix_age);
+#else
           formatFixAge(fix_buf, sizeof(fix_buf), fix_age);
+#endif
           hasFix = true;
         }
       }
+#ifdef RAK_WISMESHTAP
+      if (nmea != NULL && nmea->hasHardwareEnableState() && gps_state != hw_gps_state) {
+        strcpy(buf, gps_state ? "GPS AUS (hw)" : "GPS AUS (sw)");
+      } else if (!gps_state) {
+        strcpy(buf, "GPS AUS");
+      } else if (period == 0) {
+        strcpy(buf, "GPS EIN");
+      } else {
+        char per[12];
+        formatGpsPeriod(per, sizeof(per), period);
+        snprintf(buf, sizeof(buf), "GPS %s/%s", nmea != NULL && nmea->isActive() ? "EIN" : "Schlaf", per);
+      }
+#else
       if (nmea != NULL && nmea->hasHardwareEnableState() && gps_state != hw_gps_state) {
         strcpy(buf, gps_state ? "GPS OFF (hw)" : "GPS OFF (sw)");
       } else if (!gps_state) {
@@ -638,46 +687,71 @@ public:
         formatGpsPeriod(per, sizeof(per), period);
         snprintf(buf, sizeof(buf), "GPS %s/%s", nmea != NULL && nmea->isActive() ? "ON" : "sleep", per);
       }
+#endif
       display.setColor(UIColor::primary_txt);
       display.drawTextLeftAlign(0, y, buf);
       if (nmea == NULL) {
         y = y + 12;
         display.setColor(UIColor::secondary_txt);
+#ifdef RAK_WISMESHTAP
+        display.drawTextLeftAlign(0, y, "GPS nicht erreichbar");
+#else
         display.drawTextLeftAlign(0, y, "Can't access GPS");
+#endif
       } else {
         display.setColor(UIColor::primary_txt);
         display.drawTextRightAlign(display.width()-1, y, fix_buf);
         y = y + 12;
         if (!gps_state) {
           display.setColor(UIColor::secondary_txt);
-          display.drawTextCentered(display.width() / 2, y, "enable: " PRESS_LABEL);
+          display.drawTextCentered(display.width() / 2, y, HINT_ENABLE);
           y = y + 12;
+#ifdef RAK_WISMESHTAP
+          display.drawTextCentered(display.width() / 2, y, "(standard: aus)");
+#else
           display.drawTextCentered(display.width() / 2, y, "(off by default)");
+#endif
           return 2000;
         }
+        // Data rows first — no cryptic mid-page "toggle: tap".
         display.setColor(UIColor::secondary_txt);
-        display.drawTextLeftAlign(0, y, "sat");
+#ifdef RAK_WISMESHTAP
+        display.drawTextLeftAlign(0, y, "Satelliten");
+#else
+        display.drawTextLeftAlign(0, y, "Sats");
+#endif
         display.setColor(UIColor::primary_txt);
         sprintf(buf, "%d", nmea->satellitesCount());
         display.drawTextRightAlign(display.width()-1, y, buf);
         y = y + 12;
-        display.setColor(UIColor::secondary_txt);
-        display.drawTextCentered(display.width() / 2, y, "toggle: " PRESS_LABEL);
-        if (!hasFix) return 2000;
-        y = y + 12;
-        display.setColor(UIColor::secondary_txt);
-        display.drawTextLeftAlign(0, y, "pos");
-        display.setColor(UIColor::primary_txt);
-        sprintf(buf, "%.4f %.4f",
-          nmea->getLatitude()/1000000., nmea->getLongitude()/1000000.);
-        display.drawTextRightAlign(display.width()-1, y, buf);
-        y = y + 12;
-        display.setColor(UIColor::secondary_txt);
-        display.drawTextLeftAlign(0, y, "alt");
-        display.setColor(UIColor::primary_txt);
-        sprintf(buf, "%.2f", nmea->getAltitude()/1000.);
-        display.drawTextRightAlign(display.width()-1, y, buf);
-        y = y + 12;
+        if (hasFix) {
+          display.setColor(UIColor::secondary_txt);
+#ifdef RAK_WISMESHTAP
+          display.drawTextLeftAlign(0, y, "Position");
+#else
+          display.drawTextLeftAlign(0, y, "Pos");
+#endif
+          display.setColor(UIColor::primary_txt);
+          sprintf(buf, "%.4f %.4f",
+            nmea->getLatitude()/1000000., nmea->getLongitude()/1000000.);
+          display.drawTextRightAlign(display.width()-1, y, buf);
+          y = y + 12;
+          display.setColor(UIColor::secondary_txt);
+#ifdef RAK_WISMESHTAP
+          display.drawTextLeftAlign(0, y, "Hoehe");
+#else
+          display.drawTextLeftAlign(0, y, "Alt");
+#endif
+          display.setColor(UIColor::primary_txt);
+          sprintf(buf, "%.1fm", nmea->getAltitude()/1000.);
+          display.drawTextRightAlign(display.width()-1, y, buf);
+          y = y + 12;
+        }
+        // One short action line at the bottom (not between data rows).
+        if (y <= 52) {
+          display.setColor(UIColor::secondary_txt);
+          display.drawTextCentered(display.width() / 2, y, HINT_TOGGLE);
+        }
       }
 #endif
 #if UI_SENSORS_PAGE == 1
@@ -790,7 +864,7 @@ public:
         return 1000; // more frequent updates just after req
       } else if (count < DISCOVERED_NODES_TABLE_SIZE -1) { // show only 5 sec after last disc
         y = 10 + 11 * DISCOVERED_NODES_TABLE_SIZE;
-        display.drawTextCentered(display.width() / 2, y, "discover: " PRESS_LABEL);
+        display.drawTextCentered(display.width() / 2, y, HINT_DISCOVER);
       }
 #endif
 #ifndef UI_NO_HIBERNATE
@@ -805,12 +879,12 @@ public:
         display.drawXbm((display.width() - 32) / 2, 14, power_icon, 32, 32);
         display.drawTextCentered(display.width() / 2, 48, "CONFIRM?");
         display.setColor(UIColor::secondary_txt);
-        display.drawTextCentered(display.width() / 2, 58, "again:" PRESS_LABEL);
+        display.drawTextCentered(display.width() / 2, 58, HINT_AGAIN);
         return 500; // refresh while armed
       } else {
         display.setColor(UIColor::secondary_txt);
         display.drawXbm((display.width() - 32) / 2, 18, power_icon, 32, 32);
-        display.drawTextCentered(display.width() / 2, 64 - 11, "hibernate:" PRESS_LABEL);
+        display.drawTextCentered(display.width() / 2, 64 - 11, HINT_HIBERNATE);
       }
 #endif
     }
