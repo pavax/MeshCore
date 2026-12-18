@@ -236,15 +236,12 @@ class HomeScreen : public UIScreen {
     if (batteryPercentage > 100) batteryPercentage = 100; // Clamp to 100%
 
 #ifdef RAK_WISMESHTAP
-    // TAP layout is anisotropic (2.5×3.75). Keep chrome modest (~30×19 px) but
-    // tall enough that outline/cap/fill survive integer scale (height 3 broke
-    // the right edge: iconHeight/4==0 and 1px fill collided with borders).
-    const int iconWidth = 12;
-    const int iconHeight = 5;
-    const int glyphGap = 6;
-    const int iconY = 1;
-    // Leave room for the 1px terminal cap on the right.
-    int iconX = display.width() - iconWidth - 7;
+    // Shrunk title chrome so a centered page name fits.
+    const int iconWidth = 9;
+    const int iconHeight = 4;
+    const int glyphGap = 5;
+    const int iconY = 2;
+    int iconX = display.width() - iconWidth - 4;
 #else
     const int iconWidth = 24;
     const int iconHeight = 10;
@@ -263,7 +260,6 @@ class HomeScreen : public UIScreen {
       display.fillRect(iconX + 1, iconY + 1, fillWidth, iconHeight - 2);
     }
     display.drawRect(iconX, iconY, iconWidth, iconHeight);
-    // Terminal cap: vertically inset so it reads as a nub, not a missing wall.
     display.fillRect(iconX + iconWidth, iconY + 1, 1, iconHeight - 2);
 #else
     // battery outline
@@ -290,27 +286,26 @@ class HomeScreen : public UIScreen {
     }
 
 #ifdef RAK_WISMESHTAP
-    // Compact BT + GPS labels left of battery chrome (title bar is only ~12px).
-    // BT: "bt" off, "BT" on, "Conn" when app linked. GPS: "gps"/"GPS".
+    // Single-letter GPS/BT status to free space for centered page title.
+    // G/g = GPS on/off; C = connected, B/b = BT on/off.
     {
-      int cursor_x = iconX - (charging ? glyphGap : 2);
+      int cursor_x = iconX - (charging ? glyphGap : 1);
       display.setTextSize(1);
 #ifdef BLE_PIN_CODE
       const char* bt_lbl = _task->hasConnection()
-          ? "Conn"
-          : (_task->isBluetoothEnabled() ? "BT" : "bt");
+          ? "C"
+          : (_task->isBluetoothEnabled() ? "B" : "b");
       display.setColor(_task->hasConnection() ? UIColor::warning_txt : UIColor::title_txt);
       int bt_w = display.getTextWidth(bt_lbl);
-      cursor_x -= bt_w + 2;
+      cursor_x -= bt_w + 1;
       display.setCursor(cursor_x, 2);
       display.print(bt_lbl);
 #endif
 #if ENV_INCLUDE_GPS == 1
-      // Lowercase = off (still title_txt so it stays readable on title_bkg).
-      const char* gps_lbl = _task->getGPSState() ? "GPS" : "gps";
+      const char* gps_lbl = _task->getGPSState() ? "G" : "g";
       display.setColor(UIColor::title_txt);
       int gps_w = display.getTextWidth(gps_lbl);
-      cursor_x -= gps_w + 3;
+      cursor_x -= gps_w + 1;
       display.setCursor(cursor_x, 2);
       display.print(gps_lbl);
 #endif
@@ -379,6 +374,34 @@ public:
     _shutdown_armed_ms = 0;
   }
 
+  const char* currentPageName() const {
+    switch (_page) {
+      case HomePage::FIRST: return "Home";
+      case HomePage::RECENT: return "Recent";
+#if UI_HAS_TOUCH
+      case HomePage::CHATS: return "Chats";
+#endif
+      case HomePage::RADIO: return "Radio";
+#ifdef BLE_PIN_CODE
+      case HomePage::BLUETOOTH: return "BT";
+#endif
+      case HomePage::ADVERT: return "Advert";
+#if ENV_INCLUDE_GPS == 1
+      case HomePage::GPS: return "GPS";
+#endif
+#if UI_SENSORS_PAGE == 1
+      case HomePage::SENSORS: return "Sensors";
+#endif
+#if UI_DISCOVER_SCREEN
+      case HomePage::DISCOVERY: return "Discover";
+#endif
+#ifndef UI_NO_HIBERNATE
+      case HomePage::SHUTDOWN: return "Hibernate";
+#endif
+      default: return "";
+    }
+  }
+
   void addToRecents(ContactInfo &contact) {
     auto p = &recent[recent_next_idx];
     recent_next_idx = (recent_next_idx + 1) % UI_RECENT_LIST_SIZE;
@@ -438,9 +461,27 @@ public:
     display.setColor(UIColor::title_bkg);
     display.fillRect(0, 0, display.width(), 12);
     char tmp[80];
-    // node name
     display.setTextSize(1);
     display.setColor(UIColor::title_txt);
+
+#ifdef RAK_WISMESHTAP
+    // Title bar: truncated node name | centered page name | G/B + battery.
+    // Draw right chrome first so we know how much left room remains.
+    renderBatteryIndicator(display, _task->getBattMilliVolts());
+
+    const char* page_name = currentPageName();
+    display.setColor(UIColor::title_txt);
+    display.drawTextCentered(display.width() / 2, 2, page_name);
+
+    char filtered_name[sizeof(_node_prefs->node_name)];
+    display.translateUTF8ToBlocks(filtered_name, _node_prefs->node_name, sizeof(filtered_name));
+    // Keep left name from colliding with centered page title.
+    int page_w = display.getTextWidth(page_name);
+    int max_left = display.width() / 2 - page_w / 2 - 3;
+    if (max_left < 8) max_left = 8;
+    display.drawTextEllipsized(0, 2, max_left, filtered_name);
+#else
+    // node name
     char filtered_name[sizeof(_node_prefs->node_name)];
     display.translateUTF8ToBlocks(filtered_name, _node_prefs->node_name, sizeof(filtered_name));
     display.setCursor(0, 2);
@@ -448,8 +489,9 @@ public:
 
     // battery voltage
     renderBatteryIndicator(display, _task->getBattMilliVolts());
+#endif
 
-    // curr page indicator
+    // curr page indicator dots
     if (UIColor::title_bkg == UIColor::window_bkg) {
       display.setColor(UIColor::title_txt);
     } else {
