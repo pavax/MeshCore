@@ -174,23 +174,44 @@ class HomeScreen : public UIScreen {
     if (batteryPercentage < 0) batteryPercentage = 0; // Clamp to 0%
     if (batteryPercentage > 100) batteryPercentage = 100; // Clamp to 100%
 
-    // battery icon (logical OLED coords; ST7789 scales them — keep small on TAP 320x240)
-    // battery icon (logical OLED coords; TAP uses isotropic SCALE 2.5 so shapes stay round)
-    int iconWidth = 24;
-    int iconHeight = 10;
+#ifdef RAK_WISMESHTAP
+    // TAP layout is anisotropic (2.5×3.75). Use tiny logical sizes so physical
+    // battery chrome stays ~22×11 px in the title bar (not a dominant oval).
+    const int iconWidth = 9;
+    const int iconHeight = 3;
+    const int glyphGap = 6;
+    const int iconY = 1;
+#else
+    const int iconWidth = 24;
+    const int iconHeight = 10;
+    const int glyphGap = 9;
+    const int iconY = 0;
+#endif
     int iconX = display.width() - iconWidth - 5; // Position the icon near the top-right corner
-    int iconY = 0;
     display.setColor(UIColor::title_txt);
 
     // battery outline
     display.drawRect(iconX, iconY, iconWidth, iconHeight);
 
     // battery "cap"
-    display.fillRect(iconX + iconWidth, iconY + (iconHeight / 4), 3, iconHeight / 2);
+    display.fillRect(iconX + iconWidth, iconY + (iconHeight / 4),
+#ifdef RAK_WISMESHTAP
+                     1, iconHeight > 1 ? iconHeight - 1 : 1
+#else
+                     3, iconHeight / 2
+#endif
+    );
 
     // fill the battery based on the percentage
     int fillWidth = (batteryPercentage * (iconWidth - 4)) / 100;
-    display.fillRect(iconX + 2, iconY + 2, fillWidth, iconHeight - 4);
+    if (fillWidth > 0) {
+#ifdef RAK_WISMESHTAP
+      display.fillRect(iconX + 1, iconY + 1, fillWidth > 0 ? fillWidth : 0,
+                       iconHeight > 2 ? iconHeight - 2 : 1);
+#else
+      display.fillRect(iconX + 2, iconY + 2, fillWidth, iconHeight - 4);
+#endif
+    }
 
     // while charging, show a bolt (or a plug once full) just left of the battery,
     // keeping the fill bar itself clean and uninterrupted
@@ -201,7 +222,7 @@ class HomeScreen : public UIScreen {
       const int BATT_FULL_PCT = 95;
       const uint8_t* symbol = (batteryPercentage >= BATT_FULL_PCT) ? plug_icon : charging_icon;
       display.setColor(UIColor::title_txt);
-      display.drawXbm(iconX - 9, iconY + 1, symbol, 8, 8);
+      display.drawXbm(iconX - glyphGap, iconY, symbol, 8, 8);
     }
 
     // show muted icon if buzzer is muted (shifted further left when the charging
@@ -209,19 +230,19 @@ class HomeScreen : public UIScreen {
 #ifdef PIN_BUZZER
     if (_task->isBuzzerQuiet()) {
       display.setColor(UIColor::warning_txt);
-      display.drawXbm(iconX - (charging ? 18 : 9), iconY + 1, muted_icon, 8, 8);
+      display.drawXbm(iconX - (charging ? glyphGap * 2 : glyphGap), iconY, muted_icon, 8, 8);
     }
 #endif
 
 #if UI_HAS_JOYSTICK
     // show lock icon left of the other icons when buttons are locked
     if (_task->isLocked()) {
-      int x = iconX - (charging ? 18 : 9);
+      int x = iconX - (charging ? glyphGap * 2 : glyphGap);
   #ifdef PIN_BUZZER
-      if (_task->isBuzzerQuiet()) x -= 9;
+      if (_task->isBuzzerQuiet()) x -= glyphGap;
   #endif
       display.setColor(UIColor::title_txt);
-      display.drawXbm(x, iconY + 1, lock_icon, 8, 8);
+      display.drawXbm(x, iconY, lock_icon, 8, 8);
     }
 #endif
   }

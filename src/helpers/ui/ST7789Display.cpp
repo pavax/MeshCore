@@ -223,21 +223,37 @@ void ST7789Display::drawRect(int x, int y, int w, int h) {
 }
 
 void ST7789Display::drawXbm(int x, int y, const uint8_t* bits, int w, int h) {
-  // Uses SCALE_X / SCALE_Y (TAP sets both to 2.5 for isotropic glyphs/rects).
+  // Position with layout scales (full panel), but expand bits isotropically so
+  // circles stay circular even when SCALE_X != SCALE_Y.
+  float icon_sx = (SCALE_X < SCALE_Y) ? SCALE_X : SCALE_Y;
+  float icon_sy = icon_sx;
+#ifdef RAK_WISMESHTAP
+  // 8x8 status chrome (bolt/mute/lock) must stay small in the title bar.
+  // Larger XBMs (power/advert 32x32) keep the panel min-scale.
+  if (w <= 8 && h <= 8) {
+#ifdef DISPLAY_STATUS_ICON_SCALE
+    icon_sx = DISPLAY_STATUS_ICON_SCALE;
+    icon_sy = DISPLAY_STATUS_ICON_SCALE;
+#else
+    icon_sx = 1.25f;
+    icon_sy = 1.25f;
+#endif
+  }
+#endif
   uint16_t startX = x * SCALE_X + X_OFFSET;
   uint16_t startY = y * SCALE_Y + Y_OFFSET;
 
   uint16_t widthInBytes = (w + 7) / 8;
 
   for (uint16_t by = 0; by < h; by++) {
-    int y1 = startY + (int)(by * SCALE_Y);
-    int y2 = startY + (int)((by + 1) * SCALE_Y);
+    int y1 = startY + (int)(by * icon_sy);
+    int y2 = startY + (int)((by + 1) * icon_sy);
     int block_h = y2 - y1;
     if (block_h < 1) block_h = 1;
 
     for (uint16_t bx = 0; bx < w; bx++) {
-      int x1 = startX + (int)(bx * SCALE_X);
-      int x2 = startX + (int)((bx + 1) * SCALE_X);
+      int x1 = startX + (int)(bx * icon_sx);
+      int x2 = startX + (int)((bx + 1) * icon_sx);
       int block_w = x2 - x1;
       if (block_w < 1) block_w = 1;
 
