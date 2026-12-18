@@ -265,15 +265,15 @@ void ST7789Display::drawXbm(int x, int y, const uint8_t* bits, int w, int h) {
   uint16_t startX = x * SCALE_X + X_OFFSET;
   uint16_t startY = y * SCALE_Y + Y_OFFSET;
 #ifdef RAK_WISMESHTAP
-  // Status icons: position Y with icon_sy (not SCALE_Y) and pad within the
-  // title strip so glyph tips are not clipped at the panel edge.
+  // Status icons: share the title-text midline (logical y=2, ArialMT_Plain_16).
+  // Centering in the full 12-row strip sat too low vs "Home"/"Chats"/node name.
   if (status_chrome) {
-    const float title_h = 12.f * SCALE_Y;
+    const float text_top = 2.f * SCALE_Y;
+    const float text_mid = text_top + 8.f;  // half of 16px title font
     const float icon_h = h * icon_sy;
-    float top = (title_h - icon_h) * 0.5f;
-    if (top < 2.f) top = 2.f;  // keep tip clear of the physical top edge
+    float top = text_mid - icon_h * 0.5f;
+    if (top < 1.f) top = 1.f;  // keep tip on-panel
     startY = (uint16_t)(top + Y_OFFSET);
-    // Keep a little X inset so left/right rune tips are not flush-clipped.
     startX = (uint16_t)(x * SCALE_X + X_OFFSET);
   }
 #endif

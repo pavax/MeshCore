@@ -271,7 +271,7 @@ class HomeScreen : public UIScreen {
     if (batteryPercentage > 100) batteryPercentage = 100; // Clamp to 100%
 
 #ifdef RAK_WISMESHTAP
-    // Match physical height of 8x8 GPS/BT chrome (STATUS_ICON_SCALE / SCALE_Y).
+    // Match GPS/BT chrome height and title-text midline (y=2, 16px font).
 #ifndef DISPLAY_STATUS_ICON_SCALE
   #define DISPLAY_STATUS_ICON_SCALE 2.25f
 #endif
@@ -281,7 +281,10 @@ class HomeScreen : public UIScreen {
     const int iconWidth = 12;
     const int iconHeight = (int)((8.f * DISPLAY_STATUS_ICON_SCALE) / DISPLAY_SCALE_Y + 0.5f); // ~5
     const int glyphGap = 5;
-    const int iconY = (12 - iconHeight) / 2;  // center in title strip with GPS/BT
+    const float text_mid_phys = 2.f * DISPLAY_SCALE_Y + 8.f;
+    const float batt_h_phys = iconHeight * DISPLAY_SCALE_Y;
+    int iconY = (int)((text_mid_phys - batt_h_phys * 0.5f) / DISPLAY_SCALE_Y + 0.5f);
+    if (iconY < 1) iconY = 1;
     int iconX = display.width() - iconWidth - 4;
 #else
     const int iconWidth = 24;
