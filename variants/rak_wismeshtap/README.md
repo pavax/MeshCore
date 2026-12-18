@@ -35,7 +35,7 @@ Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firm
 
 **Phase 2:** FT6336U touch + lightweight virtual keyboard (node-name edit). Tap left/right to change home pages, center to activate, title bar to edit name. GPS page shows clear ON/OFF + enable hint. No LVGL.
 
-**Touch bring-up note:** Probe **Wire then Wire1**, lock to the bus that answers (no dual-poll). RAK init (`0xA0==0x02`). **Rate-limited poll (~20 Hz)**; **no `attachInterrupt` on WB_IO6** (pin 10 / NFC2 — SoftDevice GPIOTE faults). Boot alert: `Touch OK (I2C1|2)` or `Touch not found`.
+**Touch bring-up note:** Probe **Wire then Wire1**, lock to one bus. Rate-limited poll (~20 Hz); no INT on WB_IO6. Taps fire on **release** after ~140 ms hold; multi-touch/slides ignored; L/R/center have dead zones. Boot: `Touch OK (I2C1|2)`.
 
 ## Touch / keyboard
 

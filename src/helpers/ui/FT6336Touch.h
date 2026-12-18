@@ -6,12 +6,10 @@
 #include <Wire.h>
 
 /**
- * FT6336U (RAK14014) touch for WisMesh TAP V1 — SoftDevice-safe.
+ * FT6336U (RAK14014) touch — SoftDevice-safe + intentional-tap filtering.
  *
- * - Probe Wire then Wire1 once; lock to the bus that answered (never dual-poll).
- * - Rate-limited I2C (default 50 ms); no attachInterrupt on WB_IO6 (NFC2 /
- *   SoftDevice GPIOTE conflict → intermittent faults).
- * - Burst-read TD_STATUS+coords in one transaction; no I2C from ISRs.
+ * Emits on finger **release** after a minimum hold, not on contact edge
+ * (cuts accidental page flips). Rejects multi-touch and sliding brushes.
  */
 class FT6336Touch {
 public:
@@ -25,18 +23,25 @@ private:
   TwoWire* _wire = nullptr;
   uint8_t _addr = 0x38;
   uint8_t _int_pin = 10;
-  uint8_t _bus_id = 0;   // 1=Wire, 2=Wire1
+  uint8_t _bus_id = 0;
   bool _ok = false;
-  bool _was_down = false;
-  uint32_t _last_edge_ms = 0;
+
+  // Tap filter state (logical/physical landscape coords while tracking)
+  bool _tracking = false;
+  bool _cancel = false;
+  uint16_t _down_rx = 0, _down_ry = 0;
+  uint16_t _max_move = 0;
+  uint32_t _down_ms = 0;
+  uint32_t _last_emit_ms = 0;
   uint32_t _next_poll_ms = 0;
   uint32_t _next_retry_ms = 0;
 
   bool probeAndInit(TwoWire& wire, uint8_t bus_id);
-  bool readTouch(uint16_t& rx, uint16_t& ry, bool& down);
+  bool readTouch(uint16_t& rx, uint16_t& ry, uint8_t& npoints);
   uint8_t read8(uint8_t reg);
   bool write8(uint8_t reg, uint8_t val);
   void softRetry();
+  static void toLandscape(uint16_t rx, uint16_t ry, int16_t& x, int16_t& y);
 };
 
 #endif

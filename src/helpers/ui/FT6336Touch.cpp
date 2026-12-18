@@ -14,11 +14,22 @@
 #endif
 
 #ifndef FT6336_POLL_MS
-  #define FT6336_POLL_MS 50   // 20 Hz max — SoftDevice + shared Wire need headroom
+  #define FT6336_POLL_MS 50
 #endif
-
 #ifndef FT6336_RETRY_MS
   #define FT6336_RETRY_MS 5000
+#endif
+// Minimum finger-down time before a release counts as a tap.
+#ifndef FT6336_HOLD_MS
+  #define FT6336_HOLD_MS 140
+#endif
+// Ignore another tap this soon after one was emitted.
+#ifndef FT6336_COOLDOWN_MS
+  #define FT6336_COOLDOWN_MS 450
+#endif
+// Max finger travel (native FT units) during hold — larger = brush/slide, cancel.
+#ifndef FT6336_MAX_MOVE
+  #define FT6336_MAX_MOVE 18
 #endif
 
 static const int16_t FT_NATIVE_H = 320;
@@ -49,7 +60,6 @@ bool FT6336Touch::probeAndInit(TwoWire& wire, uint8_t bus_id) {
   _wire = &wire;
   _bus_id = bus_id;
 
-  // RAK14014-FT6336U::begin(): CIPHER_LOW 0xA0 == 0x02, then poke 0x02.
   uint8_t cipher = read8(0xA0);
   if (cipher != 0x02) {
     write8(0xA5, 0x00);
@@ -66,9 +76,9 @@ bool FT6336Touch::probeAndInit(TwoWire& wire, uint8_t bus_id) {
   }
 
   write8(0x02, 0x01);
-  write8(0xA5, 0x00); // POWER_MODE active
-  write8(0xA4, 0x00); // G_MODE polling
-  write8(0x86, 0x00); // CTRL keep-active
+  write8(0xA5, 0x00);
+  write8(0xA4, 0x00);
+  write8(0x86, 0x00);
   delay(5);
   return true;
 }
@@ -79,48 +89,38 @@ bool FT6336Touch::begin(uint8_t int_pin, uint8_t addr) {
   _ok = false;
   _bus_id = 0;
   _wire = nullptr;
-  _was_down = false;
-  _last_edge_ms = 0;
+  _tracking = false;
+  _cancel = false;
+  _last_emit_ms = 0;
   _next_poll_ms = 0;
 
   ensureTouchRail();
   delay(50);
 
-  // Probe once: Wire (Meshtastic) then Wire1. Lock to first success — never dual-poll.
   Wire.setPins(PIN_WIRE_SDA, PIN_WIRE_SCL);
   Wire.begin();
   delay(2);
-  if (probeAndInit(Wire, 1)) {
-    _ok = true;
-  }
+  if (probeAndInit(Wire, 1)) _ok = true;
 
   if (!_ok) {
 #if defined(PIN_WIRE1_SDA) && defined(PIN_WIRE1_SCL)
     Wire1.setPins(PIN_WIRE1_SDA, PIN_WIRE1_SCL);
     Wire1.begin();
     delay(2);
-    if (probeAndInit(Wire1, 2)) {
-      _ok = true;
-    }
+    if (probeAndInit(Wire1, 2)) _ok = true;
 #endif
   }
 
-  // Do NOT attachInterrupt on WB_IO6 (pin 10 = PIN_NFC2). SoftDevice GPIOTE on
-  // NFC-capable pins is a known source of intermittent nRF52 faults under BLE.
-  // Polling at FT6336_POLL_MS is enough and keeps I2C off the ISR path.
+  // No attachInterrupt on WB_IO6 (NFC2 / SoftDevice).
   pinMode(_int_pin, INPUT_PULLUP);
-
   _next_retry_ms = millis() + FT6336_RETRY_MS;
   return _ok;
 }
 
 void FT6336Touch::softRetry() {
-  // Re-init registers on the locked bus only — never Wire.begin()/setPins again
-  // (that races RTC/GPS/sensors and SoftDevice).
   if (!_wire || _bus_id == 0) return;
   if (millis() < _next_retry_ms) return;
   _next_retry_ms = millis() + FT6336_RETRY_MS;
-
   ensureTouchRail();
   uint8_t cipher = read8(0xA0);
   if (cipher == 0x02 || cipher != 0xFF) {
@@ -131,11 +131,10 @@ void FT6336Touch::softRetry() {
   }
 }
 
-bool FT6336Touch::readTouch(uint16_t& rx, uint16_t& ry, bool& down) {
-  down = false;
+bool FT6336Touch::readTouch(uint16_t& rx, uint16_t& ry, uint8_t& npoints) {
+  npoints = 0;
   if (!_wire) return false;
 
-  // One transaction: TD_STATUS (0x02) + TOUCH1 X/Y (0x03..0x06) = 5 bytes.
   _wire->beginTransmission(_addr);
   _wire->write(0x02);
   if (_wire->endTransmission(false) != 0) return false;
@@ -147,14 +146,28 @@ bool FT6336Touch::readTouch(uint16_t& rx, uint16_t& ry, bool& down) {
   uint8_t yh = _wire->read();
   uint8_t yl = _wire->read();
 
-  uint8_t n = status & 0x0F;
-  if (n == 0 || n > 2) return true; // bus OK, no finger
+  npoints = status & 0x0F;
+  if (npoints == 0 || npoints > 2) {
+    npoints = 0;
+    return true;
+  }
 
   rx = ((uint16_t)(xh & 0x0F) << 8) | xl;
   ry = ((uint16_t)(yh & 0x0F) << 8) | yl;
-  if (rx > 400 || ry > 400) return true;
-  down = true;
+  if (rx > 400 || ry > 400) {
+    npoints = 0;
+    return true;
+  }
   return true;
+}
+
+void FT6336Touch::toLandscape(uint16_t rx, uint16_t ry, int16_t& x, int16_t& y) {
+  y = (int16_t)rx;
+  x = (int16_t)(FT_NATIVE_H - (int16_t)ry);
+  if (x < 0) x = 0;
+  if (y < 0) y = 0;
+  if (x > 319) x = 319;
+  if (y > 239) y = 239;
 }
 
 bool FT6336Touch::pollPhysical(int16_t& x, int16_t& y) {
@@ -166,37 +179,62 @@ bool FT6336Touch::pollPhysical(int16_t& x, int16_t& y) {
   }
   if (!_wire) return false;
 
-  // Rate-limit: shared Wire also serves RTC / GPS / env sensors under SoftDevice.
   if ((int32_t)(now - _next_poll_ms) < 0) return false;
   _next_poll_ms = now + FT6336_POLL_MS;
 
   uint16_t rx = 0, ry = 0;
-  bool down = false;
-  if (!readTouch(rx, ry, down)) {
-    // Bus error — schedule soft retry, don't hammer.
+  uint8_t n = 0;
+  if (!readTouch(rx, ry, n)) {
     _ok = false;
+    _tracking = false;
     _next_retry_ms = now + 1000;
     return false;
   }
 
-  if (!down) {
-    _was_down = false;
+  // Multi-touch noise → cancel any in-progress gesture.
+  if (n > 1) {
+    _tracking = false;
+    _cancel = true;
     return false;
   }
 
-  if (_was_down || (now - _last_edge_ms) < 180) {
-    _was_down = true;
-    return false;
+  if (n == 1) {
+    if (!_tracking) {
+      _tracking = true;
+      _cancel = false;
+      _down_rx = rx;
+      _down_ry = ry;
+      _max_move = 0;
+      _down_ms = now;
+    } else {
+      uint16_t dx = (rx > _down_rx) ? (rx - _down_rx) : (_down_rx - rx);
+      uint16_t dy = (ry > _down_ry) ? (ry - _down_ry) : (_down_ry - ry);
+      uint16_t move = dx > dy ? dx : dy;
+      if (move > _max_move) _max_move = move;
+      if (_max_move > FT6336_MAX_MOVE) _cancel = true;
+    }
+    return false; // never emit on press — wait for release
   }
-  _was_down = true;
-  _last_edge_ms = now;
 
-  y = (int16_t)rx;
-  x = (int16_t)(FT_NATIVE_H - (int16_t)ry);
-  if (x < 0) x = 0;
-  if (y < 0) y = 0;
-  if (x > 319) x = 319;
-  if (y > 239) y = 239;
+  // Finger up
+  if (!_tracking) return false;
+
+  bool tracking = _tracking;
+  bool cancel = _cancel;
+  uint16_t hold_rx = _down_rx;
+  uint16_t hold_ry = _down_ry;
+  uint32_t down_ms = _down_ms;
+  uint16_t max_move = _max_move;
+  _tracking = false;
+  _cancel = false;
+
+  if (!tracking || cancel) return false;
+  if (max_move > FT6336_MAX_MOVE) return false;
+  if ((now - down_ms) < FT6336_HOLD_MS) return false;       // too short / brush
+  if ((now - _last_emit_ms) < FT6336_COOLDOWN_MS) return false;
+
+  toLandscape(hold_rx, hold_ry, x, y);
+  _last_emit_ms = now;
   return true;
 }
 

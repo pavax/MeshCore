@@ -828,14 +828,17 @@ public:
 
 #if UI_HAS_TOUCH
   bool handleTap(int16_t lx, int16_t ly) override {
-    // Title bar → edit name; left/right strips → page; center → activate.
-    if (ly < 12) {
+    // Narrow hit zones + dead bands so brushes don't flip pages.
+    // Logical 128-wide: L | dead | center | dead | R
+    // Title: only top band + left of battery chrome.
+    if (ly < 10 && lx < 90) {
       _task->openNameEditor();
       return true;
     }
-    if (lx < 40) return handleInput(KEY_PREV);
-    if (lx > 88) return handleInput(KEY_NEXT);
-    return handleInput(KEY_ENTER);
+    if (lx < 26) return handleInput(KEY_PREV);
+    if (lx > 102) return handleInput(KEY_NEXT);
+    if (lx >= 48 && lx <= 80 && ly >= 14) return handleInput(KEY_ENTER);
+    return false; // dead zone — ignore
   }
 #endif
 };
