@@ -35,15 +35,15 @@
 
 // Bottom bordered Aktion control labels (TAP); other boards keep Center: …
 #ifdef RAK_WISMESHTAP
-  #define HINT_ADVERT    "Aktion: senden"
-  #define HINT_OPEN      "Aktion: oeffnen"
-  #define HINT_DISCOVER  "Aktion: suchen"
-  #define HINT_HIBERNATE "Aktion: Ruhemodus"
-  #define HINT_AGAIN     "Aktion: nochmals"
-  #define HINT_GPS_ON    "Aktion: GPS ON"
-  #define HINT_GPS_OFF   "Aktion: GPS OFF"
-  #define HINT_BT_ON     "Aktion: BT ON"
-  #define HINT_BT_OFF    "Aktion: BT OFF"
+  #define HINT_ADVERT    "Senden"
+  #define HINT_OPEN      "Oeffnen"
+  #define HINT_DISCOVER  "Suchen"
+  #define HINT_HIBERNATE "Ruhemodus"
+  #define HINT_AGAIN     "Nochmals"
+  #define HINT_GPS_ON    "GPS Ein"
+  #define HINT_GPS_OFF   "GPS Aus"
+  #define HINT_BT_ON     "BT Ein"
+  #define HINT_BT_OFF    "BT Aus"
 #else
   #define HINT_TOGGLE   "Center: on/off"
   #define HINT_ADVERT   "Center: send"
@@ -746,7 +746,7 @@ public:
       }
 
 #ifdef RAK_WISMESHTAP
-      // No center toggle icon — status rows + bottom Aktion: GPS ON/OFF.
+      // No center toggle icon — status rows + bottom GPS Ein/Aus button.
       int y = 18;
       display.setTextSize(1);
       if (nmea == NULL) {
