@@ -45,5 +45,10 @@ public:
 #ifdef RAK_WISMESHTAP
 private:
   void assertBacklightOn();
+  // RGB overlays painted after the mono white flush (charging fill, etc.).
+  static const int kMaxRgbOverlay = 8;
+  struct RgbOverlay { uint16_t x, y, w, h, rgb; };
+  RgbOverlay _rgb_overlay[kMaxRgbOverlay];
+  uint8_t _rgb_overlay_n = 0;
 #endif
 };

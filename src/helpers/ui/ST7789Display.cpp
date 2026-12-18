@@ -187,6 +187,9 @@ void ST7789Display::startFrame(ColorVal bkg) {
   display.clear();  // TODO: use bkg
   setColor(UIColor::primary_txt);
   display.setFont(ArialMT_Plain_16);
+#ifdef RAK_WISMESHTAP
+  _rgb_overlay_n = 0;
+#endif
 }
 
 void ST7789Display::setTextSize(int sz) {
@@ -236,7 +239,21 @@ void ST7789Display::printWordWrap(const char* str, int max_width) {
 }
 
 void ST7789Display::fillRect(int x, int y, int w, int h) {
-  display.fillRect(x*SCALE_X + X_OFFSET, y*SCALE_Y + Y_OFFSET, w*SCALE_X, h*SCALE_Y);
+  const int px = (int)(x * SCALE_X + X_OFFSET);
+  const int py = (int)(y * SCALE_Y + Y_OFFSET);
+  const int pw = (int)(w * SCALE_X);
+  const int ph = (int)(h * SCALE_Y);
+  display.fillRect(px, py, pw, ph);
+#ifdef RAK_WISMESHTAP
+  // Non-B/W colors: queue an RGB overlay so they survive the mono white flush.
+  if (_color != (ColorVal)OLEDDISPLAY_COLOR::BLACK &&
+      _color != (ColorVal)OLEDDISPLAY_COLOR::WHITE &&
+      _rgb_overlay_n < kMaxRgbOverlay && pw > 0 && ph > 0) {
+    _rgb_overlay[_rgb_overlay_n++] = {
+      (uint16_t)px, (uint16_t)py, (uint16_t)pw, (uint16_t)ph, (uint16_t)_color
+    };
+  }
+#endif
 }
 
 void ST7789Display::drawRect(int x, int y, int w, int h) {
@@ -311,11 +328,16 @@ void ST7789Display::endFrame() {
 #ifdef RAK_WISMESHTAP
   // Mono text buffer is flushed with a single _RGB. Any last setColor(warning/corp)
   // would tint the entire page (e.g. amber Pin → all Home text yellow). Force white
-  // for buffered glyphs; colored status chrome already draws via immediate fillRect/XBM.
+  // for buffered glyphs; RGB overlays (e.g. green charge fill) paint afterwards.
   display.setRGB(ST77XX_WHITE);
 #endif
   display.display();
 #ifdef RAK_WISMESHTAP
+  for (uint8_t i = 0; i < _rgb_overlay_n; i++) {
+    const RgbOverlay& o = _rgb_overlay[i];
+    display.fillRgbRect(o.x, o.y, o.w, o.h, o.rgb);
+  }
+  _rgb_overlay_n = 0;
   assertBacklightOn();
 #endif
 }
