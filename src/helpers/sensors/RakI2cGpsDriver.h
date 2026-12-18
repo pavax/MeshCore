@@ -168,6 +168,12 @@ public:
     long getLongitude() { return _gnss.getLongitude(2) / 10; }
     long getAltitude() { return _gnss.getAltitude(2); }
     long getSatellites() { return _gnss.getSIV(2); }
+    // NAV-PVT headMot: heading of motion (COG), degrees × 1e−5. Not magnetometer / vehicle heading.
+    long getHeadingE5() { return _gnss.getHeading(2); }
+    // NAV-PVT gSpeed: 2-D ground speed, mm/s.
+    long getGroundSpeedMmS() { return _gnss.getGroundSpeed(2); }
+    // NAV-PVT headAcc: heading accuracy estimate, degrees × 1e−5.
+    unsigned long getHeadingAccE5() { return _gnss.getHeadingAccEst(2); }
     // Not getUnixEpoch(): it indexes its day tables with the module's year and month unchecked.
     // 0 (no time; RakLocationProvider then leaves the clock alone) for a date or time out of range.
     long getTimestamp() {

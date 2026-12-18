@@ -1,6 +1,7 @@
 #ifdef ST7789
 
 #include "ST7789Display.h"
+#include <math.h>
 
 #ifndef X_OFFSET
 #define X_OFFSET 0  // No offset needed for landscape
@@ -258,6 +259,75 @@ void ST7789Display::fillRect(int x, int y, int w, int h) {
 
 void ST7789Display::drawRect(int x, int y, int w, int h) {
   display.drawRect(x*SCALE_X + X_OFFSET, y*SCALE_Y + Y_OFFSET, w*SCALE_X, h*SCALE_Y);
+}
+
+void ST7789Display::drawCircle(int x, int y, int radius) {
+  // Keep circles round when SCALE_X != SCALE_Y (TAP 2.5×3.75).
+  const float iso = (SCALE_X < SCALE_Y) ? SCALE_X : SCALE_Y;
+  display.drawCircle((int16_t)(x * SCALE_X + X_OFFSET),
+                     (int16_t)(y * SCALE_Y + Y_OFFSET),
+                     (int16_t)(radius * iso + 0.5f));
+}
+
+void ST7789Display::drawLine(int x0, int y0, int x1, int y1) {
+  display.drawLine((int16_t)(x0 * SCALE_X + X_OFFSET), (int16_t)(y0 * SCALE_Y + Y_OFFSET),
+                   (int16_t)(x1 * SCALE_X + X_OFFSET), (int16_t)(y1 * SCALE_Y + Y_OFFSET));
+}
+
+void ST7789Display::fillTriangle(int x0, int y0, int x1, int y1, int x2, int y2) {
+  display.fillTriangle((int16_t)(x0 * SCALE_X + X_OFFSET), (int16_t)(y0 * SCALE_Y + Y_OFFSET),
+                       (int16_t)(x1 * SCALE_X + X_OFFSET), (int16_t)(y1 * SCALE_Y + Y_OFFSET),
+                       (int16_t)(x2 * SCALE_X + X_OFFSET), (int16_t)(y2 * SCALE_Y + Y_OFFSET));
+}
+
+void ST7789Display::drawCompassRose(int cx, int cy, int radius, bool valid, float headingDeg) {
+  // Physical isotropic rose so the dial stays round on SCALE_X != SCALE_Y panels.
+  const float iso = (SCALE_X < SCALE_Y) ? SCALE_X : SCALE_Y;
+  const int16_t px = (int16_t)(cx * SCALE_X + X_OFFSET);
+  const int16_t py = (int16_t)(cy * SCALE_Y + Y_OFFSET);
+  const int16_t pr = (int16_t)(radius * iso + 0.5f);
+  display.drawCircle(px, py, pr);
+  if (!valid || pr < 6) return;
+
+  // Meshtastic CompassRenderer::drawNodeHeading(-heading) + rim "N".
+  const float rad = -headingDeg * 0.01745329252f;  // deg → rad
+  const float sinA = sinf(rad);
+  const float cosA = cosf(rad);
+  const float size = (float)pr * 1.2f;  // 0.6 * diameter
+  const float tipHalf = size * 0.5f;
+  const float lx = -(size / 6.0f);
+  const float ly = size / 4.0f;
+  const float rx = (size / 6.0f);
+  const float ry = size / 4.0f;
+  const float tx = 0.0f;
+  const float ty = size / 4.5f;
+
+  const int16_t tipX = (int16_t)(px + tipHalf * sinA);
+  const int16_t tipY = (int16_t)(py - tipHalf * cosA);
+  const int16_t leftX = (int16_t)(px + (lx * cosA) - (ly * sinA));
+  const int16_t leftY = (int16_t)(py + (lx * sinA) + (ly * cosA));
+  const int16_t rightX = (int16_t)(px + (rx * cosA) - (ry * sinA));
+  const int16_t rightY = (int16_t)(py + (rx * sinA) + (ry * cosA));
+  const int16_t tailX = (int16_t)(px + (tx * cosA) - (ty * sinA));
+  const int16_t tailY = (int16_t)(py + (tx * sinA) + (ty * cosA));
+  display.fillTriangle(tipX, tipY, leftX, leftY, tailX, tailY);
+  display.fillTriangle(tipX, tipY, rightX, rightY, tailX, tailY);
+
+  const int16_t nX = (int16_t)(px + (pr - 1) * sinA);
+  const int16_t nY = (int16_t)(py - (pr - 1) * cosA);
+  const int16_t nw = display.getStringWidth("N");
+  const int16_t nh = 12;
+  display.setColor(OLEDDISPLAY_COLOR::BLACK);
+  display.setRGB(ST77XX_BLACK);
+  display.fillRect(nX - nw / 2 - 1, nY - nh / 2, nw + 2, nh);
+  display.setColor(OLEDDISPLAY_COLOR::WHITE);
+  display.setRGB(ST77XX_WHITE);
+  display.setFont(ArialMT_Plain_10);
+  display.setTextAlignment(TEXT_ALIGN_CENTER);
+  display.drawString(nX, nY - 5, "N");
+  display.setTextAlignment(TEXT_ALIGN_LEFT);
+  display.setFont(ArialMT_Plain_16);
+  setColor(_color);
 }
 
 void ST7789Display::drawXbm(int x, int y, const uint8_t* bits, int w, int h) {

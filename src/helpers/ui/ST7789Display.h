@@ -39,6 +39,10 @@ public:
   void printWordWrap(const char* str, int max_width) override;
   void fillRect(int x, int y, int w, int h) override;
   void drawRect(int x, int y, int w, int h) override;
+  void drawCircle(int x, int y, int radius) override;
+  void drawLine(int x0, int y0, int x1, int y1) override;
+  void fillTriangle(int x0, int y0, int x1, int y1, int x2, int y2) override;
+  void drawCompassRose(int cx, int cy, int radius, bool valid, float headingDeg) override;
   void drawXbm(int x, int y, const uint8_t* bits, int w, int h) override;
   uint16_t getTextWidth(const char* str) override;
   void endFrame() override;

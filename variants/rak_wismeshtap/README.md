@@ -41,6 +41,8 @@ Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firm
 
 **GPS off (critical):** RAK12500 shares **WB_IO2 / 3V3_S** with the TFT + FT6336. GPS disable is **soft-off only** (stop polling; keep rail HIGH). Never drive WB_IO2 LOW from the I2C GPS driver — that blacks out the display and can hard-lock until reset.
 
+**GPS COG compass:** GPS page shows a Meshtastic-style rose (circle + north arrow + **N**) from u-blox **headMot** / ground speed — only while moving (≥0.5 m/s, heading acc ≤25°). Not a magnetometer; stationary → ring with “No Kurs”.
+
 **Status icons:** Bold 8×8 globe + BT rune at `DISPLAY_STATUS_ICON_SCALE=2.5`; RGB565 gray (off) / white (on) / amber (BT connected).
 
 ## Touch / keyboard / chats

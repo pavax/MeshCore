@@ -54,6 +54,12 @@ public:
     virtual long getLongitude() = 0;
     virtual long getAltitude() = 0;
     virtual long satellitesCount() = 0;
+    // GNSS course-over-ground (deg 0..360). True only when moving with usable headMot — not mag.
+    virtual bool getCourseOverGroundDeg(float& deg_out) {
+        (void)deg_out;
+        return false;
+    }
+    virtual long getGroundSpeedMmS() { return 0; }
     virtual bool isValid() = 0;                       // current fix is valid
     virtual bool hasValidFix() { return getLastFix().valid || isValid(); }  // a valid fix was obtained at some point
     virtual LastFix getLastFix() const { return _lastFix; }  // snapshot of the last valid fix
