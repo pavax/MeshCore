@@ -35,7 +35,7 @@ Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firm
 
 **Phase 2:** FT6336U touch + lightweight virtual keyboard (node-name edit). Tap left/right to change home pages, center to activate, title bar to edit name. GPS page shows clear ON/OFF + enable hint. No LVGL.
 
-**Touch bring-up note:** Meshtastic talks to FT6336 on **Wire (SDA13/SCL14)**; we probe Wire then Wire1(24/25). Init matches RAK14014 lib (cipher `0xA0==0x02`). **Polling is primary** (G_MODE=poll); INT on `WB_IO6` is optional. Boot alert shows `Touch OK (I2C1|2)` or `Touch not found`.
+**Touch bring-up note:** Probe **Wire then Wire1**, lock to the bus that answers (no dual-poll). RAK init (`0xA0==0x02`). **Rate-limited poll (~20 Hz)**; **no `attachInterrupt` on WB_IO6** (pin 10 / NFC2 — SoftDevice GPIOTE faults). Boot alert: `Touch OK (I2C1|2)` or `Touch not found`.
 
 ## Touch / keyboard
 
