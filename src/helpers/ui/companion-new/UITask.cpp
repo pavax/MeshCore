@@ -1016,16 +1016,30 @@ public:
         display.drawTextCentered(display.width() / 2, 34, "hibernating...");
 #ifdef RAK_WISMESHTAP
       } else if (_shutdown_armed) {
+        // Center power icon between title/dots strip and bottom Aktion button.
+        // 32px XBM uses isotropic min-scale (2.5) vs layout Y (3.75) → ~21 logical tall.
+        const int icon_sz = 32;
+        const int band_top = 13;
+        const int band_bot = aktionContentCeiling(display);
+        const int vis_h = (icon_sz * 2) / 3;
+        int y_icon = band_top + (band_bot - band_top - vis_h) / 2;
+        if (y_icon < band_top) y_icon = band_top;
         display.setColor(UIColor::warning_txt);
-        display.drawXbm((display.width() - 32) / 2, 10, power_icon, 32, 32);
-        display.drawTextCentered(display.width() / 2, 43, "CONFIRM?");
+        display.drawXbm((display.width() - icon_sz) / 2, y_icon, power_icon, icon_sz, icon_sz);
+        display.drawTextCentered(display.width() / 2, band_bot - 2, "CONFIRM?");
         display.setColor(UIColor::title_txt);
         drawAktionButton(display, HINT_AGAIN);
         return 500;
       } else {
-        // Title already in status bar ("Hibernate"); large power icon fills the empty page.
+        // Title already in status bar ("Hibernate"); icon vertically centered in body.
+        const int icon_sz = 32;
+        const int band_top = 13;
+        const int band_bot = aktionContentCeiling(display);
+        const int vis_h = (icon_sz * 2) / 3;
+        int y_icon = band_top + (band_bot - band_top - vis_h) / 2;
+        if (y_icon < band_top) y_icon = band_top;
         display.setColor(UIColor::corp_blue);
-        display.drawXbm((display.width() - 32) / 2, 12, power_icon, 32, 32);
+        display.drawXbm((display.width() - icon_sz) / 2, y_icon, power_icon, icon_sz, icon_sz);
         display.setColor(UIColor::title_txt);
         drawAktionButton(display, HINT_HIBERNATE);
 #else
