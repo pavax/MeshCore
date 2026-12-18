@@ -286,11 +286,10 @@ class HomeScreen : public UIScreen {
     }
 
 #ifdef RAK_WISMESHTAP
-    // Compact status icons left of battery (keep room for centered page title).
-    // GPS = globe; BT = classic rune. Dim (secondary) when off; bright when on;
-    // connected BT uses warning/highlight.
+    // Status icons left of battery (centered page title needs room).
+    // GPS = bold globe; BT = thick rune. Scale 2.5×; RGB: on=white, off=gray, conn=amber.
     {
-      const int icon_gap = 9;
+      const int icon_gap = 11;
       int ix = iconX - (charging ? glyphGap : 1);
 #ifdef BLE_PIN_CODE
       ix -= icon_gap;
@@ -300,12 +299,12 @@ class HomeScreen : public UIScreen {
         display.setColor(UIColor::title_txt);
       else
         display.setColor(UIColor::secondary_txt);
-      display.drawXbm(ix, 2, bluetooth_rune, 8, 8);
+      display.drawXbm(ix, 1, bluetooth_rune, 8, 8);
 #endif
 #if ENV_INCLUDE_GPS == 1
       ix -= icon_gap;
       display.setColor(_task->getGPSState() ? UIColor::title_txt : UIColor::secondary_txt);
-      display.drawXbm(ix, 2, globe_icon, 8, 8);
+      display.drawXbm(ix, 1, globe_icon, 8, 8);
 #endif
     }
 #endif

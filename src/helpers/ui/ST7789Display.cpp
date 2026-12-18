@@ -31,11 +31,18 @@ ColorVal UIColor::window_bkg = OLEDDISPLAY_COLOR::BLACK;
 ColorVal UIColor::title_bkg = OLEDDISPLAY_COLOR::BLACK;
 ColorVal UIColor::title_txt = OLEDDISPLAY_COLOR::WHITE;
 ColorVal UIColor::primary_txt = OLEDDISPLAY_COLOR::WHITE;
+#ifdef RAK_WISMESHTAP
+// Real RGB565 for status chrome contrast (OLED enum WHITE/BLACK alone was unreadable).
+ColorVal UIColor::secondary_txt = 0xAD55;   // light gray — off-state icons still visible
+ColorVal UIColor::warning_txt = 0xFE60;     // amber — BT connected
+ColorVal UIColor::corp_blue = 0x5D7F;       // sky blue — accent icons
+#else
 ColorVal UIColor::secondary_txt = OLEDDISPLAY_COLOR::WHITE;
 ColorVal UIColor::warning_txt = OLEDDISPLAY_COLOR::WHITE;
+ColorVal UIColor::corp_blue = OLEDDISPLAY_COLOR::WHITE;
+#endif
 ColorVal UIColor::popup_bkg = OLEDDISPLAY_COLOR::BLACK;
 ColorVal UIColor::popup_txt = OLEDDISPLAY_COLOR::WHITE;
-ColorVal UIColor::corp_blue = OLEDDISPLAY_COLOR::WHITE;
 
 #ifdef RAK_WISMESHTAP
 void ST7789Display::assertBacklightOn() {
@@ -197,8 +204,22 @@ void ST7789Display::setTextSize(int sz) {
 
 void ST7789Display::setColor(ColorVal c) {
   _color = c;
+#ifdef RAK_WISMESHTAP
+  // Pass-through RGB565 for secondary/warning/corp colors; keep OLED enum for B/W text.
+  if (c == (ColorVal)OLEDDISPLAY_COLOR::BLACK) {
+    display.setColor(OLEDDISPLAY_COLOR::BLACK);
+    display.setRGB(ST77XX_BLACK);
+  } else if (c == (ColorVal)OLEDDISPLAY_COLOR::WHITE) {
+    display.setColor(OLEDDISPLAY_COLOR::WHITE);
+    display.setRGB(ST77XX_WHITE);
+  } else {
+    display.setColor(OLEDDISPLAY_COLOR::WHITE);
+    display.setRGB(c);
+  }
+#else
   display.setColor((OLEDDISPLAY_COLOR)_color);
   display.setRGB(_color == OLEDDISPLAY_COLOR::WHITE ? ST77XX_WHITE : ST77XX_BLACK);
+#endif
 }
 
 void ST7789Display::setCursor(int x, int y) {
