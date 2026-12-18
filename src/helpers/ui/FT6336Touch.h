@@ -18,6 +18,8 @@ public:
   bool pollLogical(int16_t& lx, int16_t& ly);
   bool isReady() const { return _ok; }
   uint8_t busId() const { return _bus_id; }
+  // Hold duration of the last emitted tap (ms) — UI can require longer for center/activate.
+  uint16_t lastHoldMs() const { return _last_hold_ms; }
 
 private:
   TwoWire* _wire = nullptr;
@@ -35,6 +37,7 @@ private:
   uint16_t _max_horiz = 0; // landscape X travel (raw Y)
   uint32_t _down_ms = 0;
   uint32_t _last_emit_ms = 0;
+  uint16_t _last_hold_ms = 0;
   uint32_t _next_poll_ms = 0;
   uint32_t _next_retry_ms = 0;
 

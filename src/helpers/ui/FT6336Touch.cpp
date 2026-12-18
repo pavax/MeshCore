@@ -19,13 +19,13 @@
 #ifndef FT6336_RETRY_MS
   #define FT6336_RETRY_MS 5000
 #endif
-// Minimum finger-down before release counts (was 140 — felt sluggish).
+// Base emit threshold — keep short so L/R page flips stay snappy.
+// HomeScreen applies a longer lastHoldMs() gate for center/activate/hibernate.
 #ifndef FT6336_HOLD_MS
-  #define FT6336_HOLD_MS 70
+  #define FT6336_HOLD_MS 45
 #endif
-// Cooldown between accepted taps (was 450).
 #ifndef FT6336_COOLDOWN_MS
-  #define FT6336_COOLDOWN_MS 200
+  #define FT6336_COOLDOWN_MS 120
 #endif
 // Max finger travel during hold — brush/slide cancel.
 #ifndef FT6336_MAX_MOVE
@@ -96,6 +96,7 @@ bool FT6336Touch::begin(uint8_t int_pin, uint8_t addr) {
   _tracking = false;
   _cancel = false;
   _last_emit_ms = 0;
+  _last_hold_ms = 0;
   _next_poll_ms = 0;
 
   ensureTouchRail();
@@ -244,10 +245,12 @@ bool FT6336Touch::pollPhysical(int16_t& x, int16_t& y) {
   if (!tracking || cancel) return false;
   if (max_move > FT6336_MAX_MOVE) return false;
   if (max_vert >= FT6336_VERT_CANCEL && max_vert >= max_horiz) return false;
-  if ((now - down_ms) < FT6336_HOLD_MS) return false;       // too short / brush
+  uint32_t held = now - down_ms;
+  if (held < FT6336_HOLD_MS) return false;       // too short / brush
   if ((now - _last_emit_ms) < FT6336_COOLDOWN_MS) return false;
 
   toLandscape(hold_rx, hold_ry, x, y);
+  _last_hold_ms = (held > 65535) ? 65535 : (uint16_t)held;
   _last_emit_ms = now;
   return true;
 }

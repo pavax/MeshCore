@@ -35,7 +35,7 @@ Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firm
 
 **Phase 2:** FT6336U touch + lightweight virtual keyboard (node-name edit). Tap left/right to change home pages, center to activate, title bar to edit name. GPS page shows clear ON/OFF + enable hint. No LVGL.
 
-**Touch:** Single locked I2C bus; ~25 Hz poll; no INT on WB_IO6. Release-after-hold ≥70 ms, cooldown 200 ms; reject multi-touch / **vertical swipes**. Wider mid-band L/R/center. **Hibernate still needs two confirms.** Boot: `Touch OK (I2C1|2)`.
+**Touch:** Single locked I2C bus; ~25 Hz poll; no INT on WB_IO6. **L/R snappy** (hold ≥45 ms); **center/activate stricter** (hold ≥160 ms, smaller zone); reject vertical swipes. **Hibernate: long center hold + two confirms.** Boot: `Touch OK (I2C1|2)`.
 
 ## Touch / keyboard
 

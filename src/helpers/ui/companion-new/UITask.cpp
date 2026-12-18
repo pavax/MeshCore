@@ -867,24 +867,33 @@ public:
 
 #if UI_HAS_TOUCH
   bool handleTap(int16_t lx, int16_t ly) override {
-    // Slightly wider mid-band than debounce build (snappier hit targets).
-    // Driver still rejects vertical-dominant swipes; hibernate stays 2-tap.
+    // Split feel: snappy L/R page flips; stricter center/activate (esp. hibernate).
+    // Driver emit is short-hold; center also needs lastHoldMs() >= CENTER_HOLD_MS.
+    const uint16_t CENTER_HOLD_MS = 160;
+    const bool long_enough = tap_touch.lastHoldMs() >= CENTER_HOLD_MS;
+
+    // Title → name editor (treat like activate — needs deliberate hold)
     if (ly < 11 && lx < 92) {
+      if (!long_enough) return false;
       _task->openNameEditor();
       return true;
     }
 #ifndef UI_NO_HIBERNATE
     if (_page == HomePage::SHUTDOWN) {
-      if (lx >= 42 && lx <= 86 && ly >= 12 && ly <= 58) return handleInput(KEY_ENTER);
+      // Small center target + long hold + existing 2-tap confirm
+      if (lx >= 52 && lx <= 76 && ly >= 16 && ly <= 52 && long_enough)
+        return handleInput(KEY_ENTER);
       return false;
     }
 #endif
     if (ly >= 12 && ly <= 58) {
-      if (lx < 32) return handleInput(KEY_PREV);
-      if (lx > 96) return handleInput(KEY_NEXT);
-      if (lx >= 42 && lx <= 86) return handleInput(KEY_ENTER);
+      // Wide side strips, short-hold OK (driver already gated ≥45 ms)
+      if (lx < 36) return handleInput(KEY_PREV);
+      if (lx > 92) return handleInput(KEY_NEXT);
+      // Narrow center activate — deliberate press
+      if (lx >= 52 && lx <= 76 && long_enough) return handleInput(KEY_ENTER);
     }
-    return false; // dead zone — ignore
+    return false; // dead zone / too-short center — ignore
   }
 #endif
 };
