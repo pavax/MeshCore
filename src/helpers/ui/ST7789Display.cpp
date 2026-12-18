@@ -39,15 +39,21 @@ ColorVal UIColor::corp_blue = OLEDDISPLAY_COLOR::WHITE;
 
 bool ST7789Display::begin() {
   if(!_isOn) {
+#if PIN_TFT_VDD_CTL != -1
     pinMode(PIN_TFT_VDD_CTL, OUTPUT);
-    pinMode(PIN_TFT_LEDA_CTL, OUTPUT);
     digitalWrite(PIN_TFT_VDD_CTL, LOW);
+#endif
+#if PIN_TFT_LEDA_CTL != -1
+    pinMode(PIN_TFT_LEDA_CTL, OUTPUT);
   #ifdef PIN_TFT_LEDA_CTL_ACTIVE
     digitalWrite(PIN_TFT_LEDA_CTL, PIN_TFT_LEDA_CTL_ACTIVE);
   #else
     digitalWrite(PIN_TFT_LEDA_CTL, LOW);
   #endif
+#endif
+#if PIN_TFT_RST != -1
     digitalWrite(PIN_TFT_RST, HIGH);
+#endif
 
     display.init();
     display.landscapeScreen();
@@ -65,8 +71,12 @@ bool ST7789Display::begin() {
 void ST7789Display::turnOn() {
   if (!_isOn) {
     // Restore power to the display but keep backlight off
+#if PIN_TFT_VDD_CTL != -1
     digitalWrite(PIN_TFT_VDD_CTL, LOW);
+#endif
+#if PIN_TFT_RST != -1
     digitalWrite(PIN_TFT_RST, HIGH);
+#endif
     
     // Re-initialize the display
     display.init();
@@ -77,23 +87,31 @@ void ST7789Display::turnOn() {
     delay(20);
 
     // Now turn on the backlight
+#if PIN_TFT_LEDA_CTL != -1
   #ifdef PIN_TFT_LEDA_CTL_ACTIVE
     digitalWrite(PIN_TFT_LEDA_CTL, PIN_TFT_LEDA_CTL_ACTIVE);
   #else
     digitalWrite(PIN_TFT_LEDA_CTL, LOW);
-  #endif    
+  #endif
+#endif
     _isOn = true;
   }
 }
 
 void ST7789Display::turnOff() {
+#if PIN_TFT_VDD_CTL != -1
   digitalWrite(PIN_TFT_VDD_CTL, HIGH);
+#endif
+#if PIN_TFT_LEDA_CTL != -1
 #ifdef PIN_TFT_LEDA_CTL_ACTIVE
   digitalWrite(PIN_TFT_LEDA_CTL, !PIN_TFT_LEDA_CTL_ACTIVE);
 #else
   digitalWrite(PIN_TFT_LEDA_CTL, HIGH);
 #endif
+#endif
+#if PIN_TFT_RST != -1
   digitalWrite(PIN_TFT_RST, LOW);
+#endif
   _isOn = false;
 }
 

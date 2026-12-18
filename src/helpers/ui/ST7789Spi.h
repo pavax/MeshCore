@@ -124,13 +124,14 @@ class ST7789Spi : public OLEDDisplay {
     bool connect(){
       this->_buffheight=displayHeight / 8;
       this->_buffheight+=displayHeight % 8 ? 1:0;
-      pinMode(_cs, OUTPUT);
       pinMode(_dc, OUTPUT);
       //pinMode(_ledA, OUTPUT);
       if (_cs != (uint8_t) -1) {
         pinMode(_cs, OUTPUT);
-      }  
-      pinMode(_rst, OUTPUT);
+      }
+      if (_rst != (uint8_t) -1) {
+        pinMode(_rst, OUTPUT);
+      }
 
 #ifdef ESP_PLATFORM
       _spi->begin(_clk,_miso,_mosi,-1);
@@ -139,12 +140,14 @@ class ST7789Spi : public OLEDDisplay {
 #endif
       _spi->setClockDivider (SPI_CLOCK_DIV2);
 
-      // Pulse Reset low for 10ms
-      digitalWrite(_rst, HIGH);
-      delay(1);
-      digitalWrite(_rst, LOW);
-      delay(10);
-      digitalWrite(_rst, HIGH);
+      // Pulse Reset low for 10ms (skip when RST is hard-wired / unused)
+      if (_rst != (uint8_t) -1) {
+        digitalWrite(_rst, HIGH);
+        delay(1);
+        digitalWrite(_rst, LOW);
+        delay(10);
+        digitalWrite(_rst, HIGH);
+      }
       _spi->begin ();
       //digitalWrite(_ledA, LED_A_ON);
       return true;
@@ -331,19 +334,18 @@ class ST7789Spi : public OLEDDisplay {
         WriteData(madctl);
         delay(10);
         
-        // Set column address range for landscape orientation (240 pixels wide)
+        // Set column / row address ranges from geometry (e.g. 240x135 or 320x240)
         sendCommand(ST77XX_CASET); //   5: Column addr set
-        WriteData(0x00); 
-        WriteData(0x00);         //    XSTART = 0
-        WriteData(0x00); 
-        WriteData(240);          //     XEND = 240
-        
-        // Set row address range for landscape orientation (135 pixels tall)
-        sendCommand(ST77XX_RASET); //   6: Row addr set
-        WriteData(0x00); 
-        WriteData(0x00);         //    YSTART = 0
         WriteData(0x00);
-        WriteData(135);          //    YEND = 135
+        WriteData(0x00);                              // XSTART = 0
+        WriteData((displayWidth >> 8) & 0xFF);
+        WriteData(displayWidth & 0xFF);               // XEND
+
+        sendCommand(ST77XX_RASET); //   6: Row addr set
+        WriteData(0x00);
+        WriteData(0x00);                              // YSTART = 0
+        WriteData((displayHeight >> 8) & 0xFF);
+        WriteData(displayHeight & 0xFF);              // YEND
         
         sendCommand(ST77XX_SLPOUT); //  7: hack
         delay(10);
