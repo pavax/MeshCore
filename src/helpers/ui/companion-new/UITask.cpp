@@ -332,7 +332,7 @@ class HomeScreen : public UIScreen {
 #endif
 
 #ifdef RAK_WISMESHTAP
-    // Thin GPS globe + BT rune left of battery. Scale via DISPLAY_STATUS_ICON_SCALE.
+    // Thin GPS globe (only while GPS on) + BT rune left of battery.
     {
       const int icon_gap = 10;
       int ix = iconX - 1;
@@ -347,9 +347,11 @@ class HomeScreen : public UIScreen {
       display.drawXbm(ix, 1, bluetooth_rune, 8, 8);
 #endif
 #if ENV_INCLUDE_GPS == 1
-      ix -= icon_gap;
-      display.setColor(_task->getGPSState() ? UIColor::title_txt : UIColor::secondary_txt);
-      display.drawXbm(ix, 1, globe_icon, 8, 8);
+      if (_task->getGPSState()) {
+        ix -= icon_gap;
+        display.setColor(UIColor::title_txt);
+        display.drawXbm(ix, 1, globe_icon, 8, 8);
+      }
 #endif
     }
 #endif
