@@ -8,8 +8,9 @@
 /**
  * FT6336U (RAK14014) touch — SoftDevice-safe + intentional-tap filtering.
  *
- * Emits on finger **release** after a minimum hold, not on contact edge
- * (cuts accidental page flips). Rejects multi-touch and sliding brushes.
+ * L/R page strips: emit on finger-**down** (near-zero hold/cooldown).
+ * Center/title/activate: emit on finger-**release** (UI applies longer hold).
+ * Rejects multi-touch and sliding brushes for the release path.
  */
 class FT6336Touch {
 public:
@@ -31,6 +32,7 @@ private:
   // Tap filter state (logical/physical landscape coords while tracking)
   bool _tracking = false;
   bool _cancel = false;
+  bool _emitted = false;   // already fired this gesture (L/R down-edge)
   uint16_t _down_rx = 0, _down_ry = 0;
   uint16_t _max_move = 0;
   uint16_t _max_vert = 0;  // landscape Y travel (raw X) — vertical swipe cancel

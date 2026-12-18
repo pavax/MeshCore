@@ -935,8 +935,7 @@ public:
 
 #if UI_HAS_TOUCH
   bool handleTap(int16_t lx, int16_t ly) override {
-    // Split feel: snappy L/R page flips; stricter center/activate (esp. hibernate).
-    // Driver emit is short-hold; center also needs lastHoldMs() >= CENTER_HOLD_MS.
+    // L/R: driver fires on finger-down (hold≈0). Center/title: release + longer hold.
     const uint16_t CENTER_HOLD_MS = 160;
     const bool long_enough = tap_touch.lastHoldMs() >= CENTER_HOLD_MS;
 
@@ -955,10 +954,10 @@ public:
     }
 #endif
     if (ly >= 12 && ly <= 58) {
-      // Wide side strips, short-hold OK (driver already gated ≥45 ms)
+      // Side strips — already emitted on down by driver
       if (lx < 36) return handleInput(KEY_PREV);
       if (lx > 92) return handleInput(KEY_NEXT);
-      // Narrow center activate — deliberate press
+      // Narrow center activate — deliberate release hold
       if (lx >= 52 && lx <= 76 && long_enough) return handleInput(KEY_ENTER);
     }
     return false; // dead zone / too-short center — ignore

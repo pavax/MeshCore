@@ -14,26 +14,36 @@
 #endif
 
 #ifndef FT6336_POLL_MS
-  #define FT6336_POLL_MS 40   // ~25 Hz — snappier, still SoftDevice-safe
+  #define FT6336_POLL_MS 20   // ~50 Hz — catch finger-down quickly
 #endif
 #ifndef FT6336_RETRY_MS
   #define FT6336_RETRY_MS 5000
 #endif
-// Base emit threshold — keep short so L/R page flips stay snappy.
-// HomeScreen applies a longer lastHoldMs() gate for center/activate/hibernate.
+// Release-path (center/title) brush floor. L/R fires on down with hold=0.
 #ifndef FT6336_HOLD_MS
-  #define FT6336_HOLD_MS 45
+  #define FT6336_HOLD_MS 20
 #endif
+// Near-zero between gestures; _emitted blocks double-fire within one contact.
 #ifndef FT6336_COOLDOWN_MS
-  #define FT6336_COOLDOWN_MS 120
+  #define FT6336_COOLDOWN_MS 0
 #endif
-// Max finger travel during hold — brush/slide cancel.
+// Max finger travel during hold — brush/slide cancel (release path).
 #ifndef FT6336_MAX_MOVE
   #define FT6336_MAX_MOVE 14
 #endif
 // Vertical-dominant swipe cancel (keep — no up/down page nav).
 #ifndef FT6336_VERT_CANCEL
   #define FT6336_VERT_CANCEL 10
+#endif
+// Logical L/R strips (match HomeScreen); content band only (not title).
+#ifndef FT6336_LR_LEFT_MAX
+  #define FT6336_LR_LEFT_MAX 36
+#endif
+#ifndef FT6336_LR_RIGHT_MIN
+  #define FT6336_LR_RIGHT_MIN 92
+#endif
+#ifndef FT6336_LR_TOP
+  #define FT6336_LR_TOP 12
 #endif
 
 static const int16_t FT_NATIVE_H = 320;
@@ -207,31 +217,48 @@ bool FT6336Touch::pollPhysical(int16_t& x, int16_t& y) {
     if (!_tracking) {
       _tracking = true;
       _cancel = false;
+      _emitted = false;
       _down_rx = rx;
       _down_ry = ry;
       _max_move = 0;
       _max_vert = 0;
       _max_horiz = 0;
       _down_ms = now;
-    } else {
-      // Landscape: x = f(raw_y), y = f(raw_x) — vertical finger travel is |Δraw_x|.
-      uint16_t vert = (rx > _down_rx) ? (rx - _down_rx) : (_down_rx - rx);
-      uint16_t horiz = (ry > _down_ry) ? (ry - _down_ry) : (_down_ry - ry);
-      if (vert > _max_vert) _max_vert = vert;
-      if (horiz > _max_horiz) _max_horiz = horiz;
-      uint16_t move = vert > horiz ? vert : horiz;
-      if (move > _max_move) _max_move = move;
-      if (_max_move > FT6336_MAX_MOVE) _cancel = true;
-      // Vertical swipe must not become a L/R page tap.
-      if (_max_vert >= FT6336_VERT_CANCEL && _max_vert >= _max_horiz) _cancel = true;
+
+      // L/R: fire immediately on finger-down (content band only).
+      int16_t px, py;
+      toLandscape(rx, ry, px, py);
+      int16_t lx = (int16_t)(px / DISPLAY_SCALE_X);
+      int16_t ly = (int16_t)(py / DISPLAY_SCALE_Y);
+      if (ly >= FT6336_LR_TOP && (lx < FT6336_LR_LEFT_MAX || lx > FT6336_LR_RIGHT_MIN)) {
+        if (FT6336_COOLDOWN_MS == 0 || (now - _last_emit_ms) >= (uint32_t)FT6336_COOLDOWN_MS) {
+          x = px;
+          y = py;
+          _last_hold_ms = 0;
+          _last_emit_ms = now;
+          _emitted = true;
+          return true;
+        }
+      }
+      return false;
     }
-    return false; // never emit on press — wait for release
+
+    // Still held — track travel for release-path cancel; do not re-emit.
+    uint16_t vert = (rx > _down_rx) ? (rx - _down_rx) : (_down_rx - rx);
+    uint16_t horiz = (ry > _down_ry) ? (ry - _down_ry) : (_down_ry - ry);
+    if (vert > _max_vert) _max_vert = vert;
+    if (horiz > _max_horiz) _max_horiz = horiz;
+    uint16_t move = vert > horiz ? vert : horiz;
+    if (move > _max_move) _max_move = move;
+    if (_max_move > FT6336_MAX_MOVE) _cancel = true;
+    if (_max_vert >= FT6336_VERT_CANCEL && _max_vert >= _max_horiz) _cancel = true;
+    return false;
   }
 
   // Finger up
   if (!_tracking) return false;
 
-  bool tracking = _tracking;
+  bool already = _emitted;
   bool cancel = _cancel;
   uint16_t hold_rx = _down_rx;
   uint16_t hold_ry = _down_ry;
@@ -241,13 +268,16 @@ bool FT6336Touch::pollPhysical(int16_t& x, int16_t& y) {
   uint16_t max_horiz = _max_horiz;
   _tracking = false;
   _cancel = false;
+  _emitted = false;
 
-  if (!tracking || cancel) return false;
+  // L/R already fired on down — swallow release.
+  if (already) return false;
+  if (cancel) return false;
   if (max_move > FT6336_MAX_MOVE) return false;
   if (max_vert >= FT6336_VERT_CANCEL && max_vert >= max_horiz) return false;
   uint32_t held = now - down_ms;
-  if (held < FT6336_HOLD_MS) return false;       // too short / brush
-  if ((now - _last_emit_ms) < FT6336_COOLDOWN_MS) return false;
+  if (held < FT6336_HOLD_MS) return false;  // center brush floor
+  if (FT6336_COOLDOWN_MS != 0 && (now - _last_emit_ms) < (uint32_t)FT6336_COOLDOWN_MS) return false;
 
   toLandscape(hold_rx, hold_ry, x, y);
   _last_hold_ms = (held > 65535) ? 65535 : (uint16_t)held;
