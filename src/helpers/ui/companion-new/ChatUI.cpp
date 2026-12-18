@@ -71,8 +71,6 @@ int ChatsListScreen::render(DisplayDriver& display) {
     display.drawTextEllipsized(0, y, display.width() - 1, filtered);
   }
 
-  display.setColor(UIColor::secondary_txt);
-  display.drawTextCentered(display.width() / 2, 62, "tap=open  < back");
   return 500;
 }
 
