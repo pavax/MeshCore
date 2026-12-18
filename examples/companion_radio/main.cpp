@@ -152,7 +152,19 @@ void setup() {
   #ifdef ST7789
     disp->setTextSize(2);
   #endif
-    disp->drawTextCentered(disp->width() / 2, 28, "Loading...");
+    disp->drawTextCentered(disp->width() / 2, 22, "Loading...");
+#ifdef RAK_WISMESHTAP
+    // Show which build is flashing so TAP testers can confirm the zip.
+    {
+      char line[40];
+      disp->setTextSize(1);
+      disp->setColor(UIColor::secondary_txt);
+      snprintf(line, sizeof(line), "%s", FIRMWARE_VERSION);
+      disp->drawTextCentered(disp->width() / 2, 40, line);
+      snprintf(line, sizeof(line), "%s %s", __DATE__, __TIME__);
+      disp->drawTextCentered(disp->width() / 2, 52, line);
+    }
+#endif
     disp->endFrame();
   }
 #endif

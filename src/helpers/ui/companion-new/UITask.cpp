@@ -50,6 +50,9 @@ class SplashScreen : public UIScreen {
   unsigned long dismiss_after;
   char _version_info[12];
   const char* _build_date;
+#ifdef RAK_WISMESHTAP
+  char _compile_stamp[28];
+#endif
 
 public:
   SplashScreen(UITask* task, const char* ver, const char* build_date) : _task(task) {
@@ -63,6 +66,10 @@ public:
     _version_info[len] = 0;
 
     _build_date = build_date;
+#ifdef RAK_WISMESHTAP
+    // Actual compile time of this binary (not the static FIRMWARE_BUILD_DATE string).
+    snprintf(_compile_stamp, sizeof(_compile_stamp), "%s %s", __DATE__, __TIME__);
+#endif
 
     dismiss_after = millis() + BOOT_SCREEN_MILLIS;
   }
@@ -88,7 +95,11 @@ public:
 
     display.setColor(UIColor::secondary_txt);
     display.setTextSize(1);
+#ifdef RAK_WISMESHTAP
+    display.drawTextCentered(display.width()/2, 48, _compile_stamp);
+#else
     display.drawTextCentered(display.width()/2, 48, _build_date);
+#endif
 
     return 1000;
   }
@@ -245,6 +256,34 @@ class HomeScreen : public UIScreen {
       display.setColor(UIColor::title_txt);
       display.drawXbm(iconX - glyphGap, iconY, symbol, 8, 8);
     }
+
+#ifdef RAK_WISMESHTAP
+    // Compact BT + GPS labels left of battery chrome (title bar is only ~12px).
+    // BT: "bt" off, "BT" on, "Conn" when app linked. GPS: "gps"/"GPS".
+    {
+      int cursor_x = iconX - (charging ? glyphGap : 2);
+      display.setTextSize(1);
+#ifdef BLE_PIN_CODE
+      const char* bt_lbl = _task->hasConnection()
+          ? "Conn"
+          : (_task->isBluetoothEnabled() ? "BT" : "bt");
+      display.setColor(_task->hasConnection() ? UIColor::warning_txt : UIColor::title_txt);
+      int bt_w = display.getTextWidth(bt_lbl);
+      cursor_x -= bt_w + 2;
+      display.setCursor(cursor_x, 2);
+      display.print(bt_lbl);
+#endif
+#if ENV_INCLUDE_GPS == 1
+      // Lowercase = off (still title_txt so it stays readable on title_bkg).
+      const char* gps_lbl = _task->getGPSState() ? "GPS" : "gps";
+      display.setColor(UIColor::title_txt);
+      int gps_w = display.getTextWidth(gps_lbl);
+      cursor_x -= gps_w + 3;
+      display.setCursor(cursor_x, 2);
+      display.print(gps_lbl);
+#endif
+    }
+#endif
 
     // show muted icon if buzzer is muted (shifted further left when the charging
     // icon already occupies the slot immediately left of the battery)
