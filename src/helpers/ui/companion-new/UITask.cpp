@@ -286,28 +286,26 @@ class HomeScreen : public UIScreen {
     }
 
 #ifdef RAK_WISMESHTAP
-    // Single-letter GPS/BT status to free space for centered page title.
-    // G/g = GPS on/off; C = connected, B/b = BT on/off.
+    // Compact status icons left of battery (keep room for centered page title).
+    // GPS = globe; BT = classic rune. Dim (secondary) when off; bright when on;
+    // connected BT uses warning/highlight.
     {
-      int cursor_x = iconX - (charging ? glyphGap : 1);
-      display.setTextSize(1);
+      const int icon_gap = 9;
+      int ix = iconX - (charging ? glyphGap : 1);
 #ifdef BLE_PIN_CODE
-      const char* bt_lbl = _task->hasConnection()
-          ? "C"
-          : (_task->isBluetoothEnabled() ? "B" : "b");
-      display.setColor(_task->hasConnection() ? UIColor::warning_txt : UIColor::title_txt);
-      int bt_w = display.getTextWidth(bt_lbl);
-      cursor_x -= bt_w + 1;
-      display.setCursor(cursor_x, 2);
-      display.print(bt_lbl);
+      ix -= icon_gap;
+      if (_task->hasConnection())
+        display.setColor(UIColor::warning_txt);
+      else if (_task->isBluetoothEnabled())
+        display.setColor(UIColor::title_txt);
+      else
+        display.setColor(UIColor::secondary_txt);
+      display.drawXbm(ix, 2, bluetooth_rune, 8, 8);
 #endif
 #if ENV_INCLUDE_GPS == 1
-      const char* gps_lbl = _task->getGPSState() ? "G" : "g";
-      display.setColor(UIColor::title_txt);
-      int gps_w = display.getTextWidth(gps_lbl);
-      cursor_x -= gps_w + 1;
-      display.setCursor(cursor_x, 2);
-      display.print(gps_lbl);
+      ix -= icon_gap;
+      display.setColor(_task->getGPSState() ? UIColor::title_txt : UIColor::secondary_txt);
+      display.drawXbm(ix, 2, globe_icon, 8, 8);
 #endif
     }
 #endif
