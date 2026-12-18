@@ -35,13 +35,13 @@
 
 // Short center-action hints (avoid cryptic "toggle: tap").
 #ifdef RAK_WISMESHTAP
-  #define HINT_TOGGLE   "Mitte: ein/aus"
-  #define HINT_ADVERT   "Mitte: senden"
-  #define HINT_ENABLE   "Mitte: einschalten"
-  #define HINT_OPEN     "Mitte: oeffnen"
-  #define HINT_DISCOVER "Mitte: suchen"
-  #define HINT_HIBERNATE "Mitte: Ruhemodus"
-  #define HINT_AGAIN    "Nochmals Mitte"
+  #define HINT_TOGGLE   "Aktion: ein/aus"
+  #define HINT_ADVERT   "Aktion: senden"
+  #define HINT_ENABLE   "Aktion: einschalten"
+  #define HINT_OPEN     "Aktion: oeffnen"
+  #define HINT_DISCOVER "Aktion: suchen"
+  #define HINT_HIBERNATE "Aktion: Ruhemodus"
+  #define HINT_AGAIN    "Aktion: nochmals"
 #else
   #define HINT_TOGGLE   "Center: on/off"
   #define HINT_ADVERT   "Center: send"
