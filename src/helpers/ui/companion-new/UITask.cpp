@@ -271,11 +271,11 @@ class HomeScreen : public UIScreen {
     if (batteryPercentage > 100) batteryPercentage = 100; // Clamp to 100%
 
 #ifdef RAK_WISMESHTAP
-    // Shrunk title chrome so a centered page name fits.
-    const int iconWidth = 9;
-    const int iconHeight = 4;
+    // Slightly taller so a lightning bolt can sit inside the pack while charging.
+    const int iconWidth = 11;
+    const int iconHeight = 6;
     const int glyphGap = 5;
-    const int iconY = 2;
+    const int iconY = 1;
     int iconX = display.width() - iconWidth - 4;
 #else
     const int iconWidth = 24;
@@ -286,6 +286,8 @@ class HomeScreen : public UIScreen {
 #endif
     display.setColor(UIColor::title_txt);
 
+    bool charging = board.isExternalPowered();
+
 #ifdef RAK_WISMESHTAP
     // Fill first, then outline + cap so borders always stay complete.
     int fillWidth = (batteryPercentage * (iconWidth - 2)) / 100;
@@ -295,7 +297,20 @@ class HomeScreen : public UIScreen {
       display.fillRect(iconX + 1, iconY + 1, fillWidth, iconHeight - 2);
     }
     display.drawRect(iconX, iconY, iconWidth, iconHeight);
-    display.fillRect(iconX + iconWidth, iconY + 1, 1, iconHeight - 2);
+    display.fillRect(iconX + iconWidth, iconY + 2, 1, iconHeight - 4);
+
+    // Charging: punch a thin lightning bolt into the pack (no separate flash glyph).
+    if (charging) {
+      const int bx = iconX + 4;
+      const int by = iconY + 1;
+      display.setColor(UIColor::window_bkg);
+      display.fillRect(bx + 2, by, 1, 1);
+      display.fillRect(bx + 1, by + 1, 2, 1);
+      display.fillRect(bx, by + 2, 4, 1);
+      display.fillRect(bx + 2, by + 3, 2, 1);
+      display.fillRect(bx + 2, by + 4, 1, 1);
+      display.setColor(UIColor::title_txt);
+    }
 #else
     // battery outline
     display.drawRect(iconX, iconY, iconWidth, iconHeight);
@@ -306,26 +321,21 @@ class HomeScreen : public UIScreen {
     // fill the battery based on the percentage
     int fillWidth = (batteryPercentage * (iconWidth - 4)) / 100;
     display.fillRect(iconX + 2, iconY + 2, fillWidth, iconHeight - 4);
-#endif
 
-    // while charging, show a bolt (or a plug once full) just left of the battery,
-    // keeping the fill bar itself clean and uninterrupted
-    bool charging = board.isExternalPowered();
+    // while charging, show a bolt (or a plug once full) just left of the battery
     if (charging) {
-      // There's no charge-complete signal on most boards, so "full" is a high
-      // voltage band rather than an exact 100% (a real pack rarely reads 4.2V).
       const int BATT_FULL_PCT = 95;
       const uint8_t* symbol = (batteryPercentage >= BATT_FULL_PCT) ? plug_icon : charging_icon;
       display.setColor(UIColor::title_txt);
       display.drawXbm(iconX - glyphGap, iconY, symbol, 8, 8);
     }
+#endif
 
 #ifdef RAK_WISMESHTAP
-    // Status icons left of battery (centered page title needs room).
-    // GPS = bold globe; BT = thick rune. Scale 2.5×; RGB: on=white, off=gray, conn=amber.
+    // Thin GPS globe + BT rune left of battery. Scale via DISPLAY_STATUS_ICON_SCALE.
     {
-      const int icon_gap = 11;
-      int ix = iconX - (charging ? glyphGap : 1);
+      const int icon_gap = 10;
+      int ix = iconX - 1;
 #ifdef BLE_PIN_CODE
       ix -= icon_gap;
       if (_task->hasConnection())
@@ -344,19 +354,27 @@ class HomeScreen : public UIScreen {
     }
 #endif
 
-    // show muted icon if buzzer is muted (shifted further left when the charging
-    // icon already occupies the slot immediately left of the battery)
+    // show muted icon if buzzer is muted (shifted further left when a separate
+    // charging glyph occupies the slot immediately left of the battery)
 #ifdef PIN_BUZZER
     if (_task->isBuzzerQuiet()) {
       display.setColor(UIColor::warning_txt);
+#ifdef RAK_WISMESHTAP
+      display.drawXbm(iconX - glyphGap, iconY, muted_icon, 8, 8);
+#else
       display.drawXbm(iconX - (charging ? glyphGap * 2 : glyphGap), iconY, muted_icon, 8, 8);
+#endif
     }
 #endif
 
 #if UI_HAS_JOYSTICK
     // show lock icon left of the other icons when buttons are locked
     if (_task->isLocked()) {
+#ifdef RAK_WISMESHTAP
+      int x = iconX - glyphGap;
+#else
       int x = iconX - (charging ? glyphGap * 2 : glyphGap);
+#endif
   #ifdef PIN_BUZZER
       if (_task->isBuzzerQuiet()) x -= glyphGap;
   #endif
