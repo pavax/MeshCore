@@ -33,7 +33,9 @@ Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firm
 
 **Phase 1 (kept):** companion-new on ST7789, static PIN 123456, CET tz+1, full-panel scale, modest battery chrome, button nav, TFT stay-lit.
 
-**Phase 2:** FT6336U touch (I2C2 / `WB_IO6` INT) + lightweight virtual keyboard (node-name edit). Tap left/right to change home pages, center to activate, title bar to edit name. GPS page shows clear ON/OFF + enable hint. No LVGL.
+**Phase 2:** FT6336U touch + lightweight virtual keyboard (node-name edit). Tap left/right to change home pages, center to activate, title bar to edit name. GPS page shows clear ON/OFF + enable hint. No LVGL.
+
+**Touch bring-up note:** Meshtastic talks to FT6336 on **Wire (SDA13/SCL14)**; we probe Wire then Wire1(24/25). Init matches RAK14014 lib (cipher `0xA0==0x02`). **Polling is primary** (G_MODE=poll); INT on `WB_IO6` is optional. Boot alert shows `Touch OK (I2C1|2)` or `Touch not found`.
 
 ## Touch / keyboard
 

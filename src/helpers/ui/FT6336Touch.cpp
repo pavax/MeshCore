@@ -9,47 +9,120 @@
   #define DISPLAY_SCALE_Y 3.75f
 #endif
 
-// Native FT6336 portrait panel size used by Meshtastic landscape transform.
+#ifndef PIN_3V3_EN
+  #define PIN_3V3_EN 34
+#endif
+
+// Native FT6336 portrait height used by Meshtastic landscape transform.
 static const int16_t FT_NATIVE_H = 320;
 
 volatile static uint8_t s_ft_irq = 0;
 static void ft_irq_isr() { s_ft_irq = 1; }
 
-bool FT6336Touch::begin(TwoWire& wire, uint8_t int_pin, uint8_t addr) {
-  _wire = &wire;
-  _int_pin = int_pin;
-  _addr = addr;
+static void ensureTouchRail() {
+  pinMode(PIN_3V3_EN, OUTPUT);
+  digitalWrite(PIN_3V3_EN, HIGH);
+}
 
-  _wire->begin();
-  delay(20);
-
-  // Probe chip id / focaltech id (0xA3 / 0xA8). Missing touch must not hang UI.
+bool FT6336Touch::write8(uint8_t reg, uint8_t val) {
   _wire->beginTransmission(_addr);
-  if (_wire->endTransmission() != 0) {
-    _ok = false;
-    return false;
-  }
-
-  pinMode(_int_pin, INPUT_PULLUP);
-  s_ft_irq = 0;
-  attachInterrupt(digitalPinToInterrupt(_int_pin), ft_irq_isr, FALLING);
-  _ok = true;
-  _was_down = false;
-  return true;
+  _wire->write(reg);
+  _wire->write(val);
+  return _wire->endTransmission() == 0;
 }
 
 uint8_t FT6336Touch::read8(uint8_t reg) {
   _wire->beginTransmission(_addr);
   _wire->write(reg);
-  if (_wire->endTransmission(false) != 0) return 0;
-  if (_wire->requestFrom((int)_addr, 1) != 1) return 0;
+  if (_wire->endTransmission(false) != 0) return 0xFF;
+  if (_wire->requestFrom((int)_addr, 1) != 1) return 0xFF;
   return _wire->read();
 }
 
+bool FT6336Touch::probeAndInit(TwoWire& wire, uint8_t bus_id) {
+  _wire = &wire;
+  _bus_id = bus_id;
+
+  // RAK14014-FT6336U::begin() checks CIPHER_LOW (0xA0) == 0x02, then write 0x02=0x01.
+  uint8_t cipher = read8(0xA0);
+  if (cipher != 0x02) {
+    // Some modules NAK empty probes but still answer register reads after wake.
+    // Try power-mode wake then re-check.
+    write8(0xA5, 0x00); // POWER_MODE active
+    delay(20);
+    cipher = read8(0xA0);
+  }
+  if (cipher != 0x02) {
+    // Last chance: ACK on address only (weaker check).
+    _wire->beginTransmission(_addr);
+    if (_wire->endTransmission() != 0) {
+      _wire = nullptr;
+      _bus_id = 0;
+      return false;
+    }
+  }
+
+  write8(0x02, 0x01);       // same poke as RAK library begin()
+  write8(0xA5, 0x00);       // POWER_MODE = active
+  write8(0xA4, 0x00);       // G_MODE = polling (don't depend on INT)
+  write8(0x86, 0x00);       // CTRL = keep active (no monitor sleep)
+  delay(10);
+  return true;
+}
+
+bool FT6336Touch::begin(uint8_t int_pin, uint8_t addr) {
+  _int_pin = int_pin;
+  _addr = addr;
+  _ok = false;
+  _bus_id = 0;
+  _wire = nullptr;
+
+  ensureTouchRail();
+  delay(50); // FT6336 needs settle after 3V3_S
+
+  // Bus A: Wire / I2C1 (SDA13/SCL14) — Meshtastic path that works on TAP V1.
+  Wire.setPins(PIN_WIRE_SDA, PIN_WIRE_SCL);
+  Wire.begin();
+  delay(5);
+  if (probeAndInit(Wire, 1)) {
+    _ok = true;
+  }
+
+  // Bus B: Wire1 / I2C2 (SDA24/SCL25) — WisBlock IO-slot I2C (datasheet path).
+  if (!_ok) {
+#if defined(PIN_WIRE1_SDA) && defined(PIN_WIRE1_SCL)
+    Wire1.setPins(PIN_WIRE1_SDA, PIN_WIRE1_SCL);
+    Wire1.begin();
+    delay(5);
+    if (probeAndInit(Wire1, 2)) {
+      _ok = true;
+    }
+#endif
+  }
+
+  // INT is optional. SoftDevice/NFC can make WB_IO6 flaky — polling is primary.
+  pinMode(_int_pin, INPUT_PULLUP);
+  s_ft_irq = 0;
+  attachInterrupt(digitalPinToInterrupt(_int_pin), ft_irq_isr, FALLING);
+
+  _was_down = false;
+  _last_ms = 0;
+  _next_retry_ms = millis() + 2000;
+  return _ok;
+}
+
+void FT6336Touch::retryIfNeeded() {
+  if (_ok) return;
+  if (millis() < _next_retry_ms) return;
+  _next_retry_ms = millis() + 3000;
+  begin(_int_pin, _addr);
+}
+
 bool FT6336Touch::readRaw(uint16_t& rx, uint16_t& ry) {
-  // TD_STATUS (0x02): number of touch points
+  if (!_wire) return false;
+
   uint8_t n = read8(0x02) & 0x0F;
-  if (n == 0) return false;
+  if (n == 0 || n == 0x0F) return false; // 0x0F often means read error (0xFF & 0x0F)
 
   _wire->beginTransmission(_addr);
   _wire->write(0x03); // TOUCH1_XH
@@ -61,30 +134,29 @@ bool FT6336Touch::readRaw(uint16_t& rx, uint16_t& ry) {
   uint8_t yl = _wire->read();
   rx = ((uint16_t)(xh & 0x0F) << 8) | xl;
   ry = ((uint16_t)(yh & 0x0F) << 8) | yl;
+  // Sanity: reject wild coords
+  if (rx > 400 || ry > 400) return false;
   return true;
 }
 
 bool FT6336Touch::pollPhysical(int16_t& x, int16_t& y) {
-  if (!_ok) return false;
+  retryIfNeeded();
+  if (!_ok || !_wire) return false;
 
-  // Poll on IRQ or periodically (IRQ can be missed if SoftDevice delays ISRs).
-  bool irq = s_ft_irq;
-  if (irq) s_ft_irq = 0;
+  // Clear IRQ latch if present (informational only).
+  if (s_ft_irq) s_ft_irq = 0;
 
   uint16_t rx = 0, ry = 0;
   bool down = readRaw(rx, ry);
-  if (!down && !irq) {
-    _was_down = false;
-    return false;
-  }
+
+  uint32_t now = millis();
   if (!down) {
     _was_down = false;
     return false;
   }
 
-  // Edge + debounce so held finger doesn't spam keys.
-  uint32_t now = millis();
-  if (_was_down || (now - _last_ms) < 180) {
+  // Rising-edge + debounce so a held finger is one tap.
+  if (_was_down || (now - _last_ms) < 160) {
     _was_down = true;
     return false;
   }

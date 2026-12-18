@@ -1052,9 +1052,13 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
   msg_preview = new MsgPreviewScreen(this, &rtc_clock);
 #if UI_HAS_TOUCH
   name_edit = new NameEditScreen(this);
-  // Touch shares Wire1 (I2C2) with RAK14014 FT6336U; INT on WB_IO6.
-  if (!tap_touch.begin(Wire1, SCREEN_TOUCH_INT, FT6336_I2C_ADDR)) {
-    // Non-fatal: button nav still works if touch IC missing.
+  // FT6336U: probe Wire (Meshtastic) then Wire1; poll path does not need INT.
+  if (tap_touch.begin(SCREEN_TOUCH_INT, FT6336_I2C_ADDR)) {
+    char msg[28];
+    snprintf(msg, sizeof(msg), "Touch OK (I2C%d)", (int)tap_touch.busId());
+    showAlert(msg, 1200);
+  } else {
+    showAlert("Touch not found", 1500);
   }
 #else
   name_edit = NULL;
@@ -1327,7 +1331,8 @@ void UITask::loop() {
   }
 #endif
 #if UI_HAS_TOUCH
-  if (c == 0 && _display != NULL && tap_touch.isReady()) {
+  // Always poll (retryIfNeeded inside). Do not gate on isReady — begin can race the rail.
+  if (c == 0 && _display != NULL) {
     int16_t lx, ly;
     if (tap_touch.pollLogical(lx, ly)) {
       if (!_display->isOn()) {
