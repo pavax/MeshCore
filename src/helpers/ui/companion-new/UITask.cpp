@@ -36,7 +36,7 @@
 // Bottom bordered Aktion control labels (TAP); other boards keep Center: …
 #ifdef RAK_WISMESHTAP
   #define HINT_ADVERT    "Senden"
-  #define HINT_OPEN      "Oeffnen"
+  #define HINT_OPEN      "Öffnen"
   #define HINT_DISCOVER  "Suchen"
   #define HINT_HIBERNATE "Ruhemodus"
   #define HINT_AGAIN     "Nochmals"
