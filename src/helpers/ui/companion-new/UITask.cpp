@@ -524,13 +524,18 @@ public:
     renderBatteryIndicator(display, _task->getBattMilliVolts());
 #endif
 
-    // curr page indicator dots
+    // curr page indicator dots — keep inside the title strip so large body icons
+    // (e.g. Hibernate power) cannot show through the hollow center mid-screen.
     if (UIColor::title_bkg == UIColor::window_bkg) {
       display.setColor(UIColor::title_txt);
     } else {
       display.setColor(UIColor::title_bkg);
     }
-    int y = 14;
+#ifdef RAK_WISMESHTAP
+    int y = 9;   // bottom of 0..12 status/title bar
+#else
+    int y = 14;  // just under title bar on compact OLED layouts
+#endif
     int x = display.width() / 2 - 5 * (HomePage::Count-1);
     for (uint8_t i = 0; i < HomePage::Count; i++, x += 10) {
       if (i == _page) {
@@ -584,11 +589,20 @@ public:
         #endif
 
         if (_task->hasConnection()) {
+#ifdef RAK_WISMESHTAP
+          // Buffered text shares one flush color on ST7789; keep body white (see endFrame).
+          display.setColor(UIColor::primary_txt);
+#else
           display.setColor(UIColor::warning_txt);
+#endif
           display.setTextSize(1);
           display.drawTextCentered(display.width() / 2, 51, "< Connected >");
         } else if (_task->getBLEPin() != 0) { // BT pin
+#ifdef RAK_WISMESHTAP
+          display.setColor(UIColor::primary_txt);
+#else
           display.setColor(UIColor::warning_txt);
+#endif
           display.setTextSize(1);
           snprintf(tmp, sizeof(tmp), "Pin:%lu", (unsigned long)_task->getBLEPin());
           display.drawTextCentered(display.width() / 2, 51, tmp);

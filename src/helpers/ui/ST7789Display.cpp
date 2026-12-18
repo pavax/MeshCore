@@ -294,6 +294,12 @@ uint16_t ST7789Display::getTextWidth(const char* str) {
 }
 
 void ST7789Display::endFrame() {
+#ifdef RAK_WISMESHTAP
+  // Mono text buffer is flushed with a single _RGB. Any last setColor(warning/corp)
+  // would tint the entire page (e.g. amber Pin → all Home text yellow). Force white
+  // for buffered glyphs; colored status chrome already draws via immediate fillRect/XBM.
+  display.setRGB(ST77XX_WHITE);
+#endif
   display.display();
 #ifdef RAK_WISMESHTAP
   assertBacklightOn();
