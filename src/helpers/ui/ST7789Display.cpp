@@ -87,6 +87,9 @@ bool ST7789Display::begin() {
     display.flipScreenVertically();
     #endif
     display.displayOn();
+    // Wipe full GRAM so unused borders are not leftover noise
+    display.clear();
+    display.display();
     setCursor(0,0);
 #ifdef RAK_WISMESHTAP
     assertBacklightOn();

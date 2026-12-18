@@ -337,18 +337,20 @@ class ST7789Spi : public OLEDDisplay {
         WriteData(madctl);
         delay(10);
         
-        // Set column / row address ranges from geometry (e.g. 240x135 or 320x240)
+        // Set column / row address ranges from geometry (end = size-1)
+        uint16_t x_end = displayWidth > 0 ? (uint16_t)(displayWidth - 1) : 0;
+        uint16_t y_end = displayHeight > 0 ? (uint16_t)(displayHeight - 1) : 0;
         sendCommand(ST77XX_CASET); //   5: Column addr set
-        WriteData(0x00);
-        WriteData(0x00);                              // XSTART = 0
-        WriteData((displayWidth >> 8) & 0xFF);
-        WriteData(displayWidth & 0xFF);               // XEND
+        WriteData((0 >> 8) & 0xFF);
+        WriteData(0 & 0xFF);                          // XSTART = 0
+        WriteData((x_end >> 8) & 0xFF);
+        WriteData(x_end & 0xFF);                      // XEND
 
         sendCommand(ST77XX_RASET); //   6: Row addr set
-        WriteData(0x00);
-        WriteData(0x00);                              // YSTART = 0
-        WriteData((displayHeight >> 8) & 0xFF);
-        WriteData(displayHeight & 0xFF);              // YEND
+        WriteData((0 >> 8) & 0xFF);
+        WriteData(0 & 0xFF);                          // YSTART = 0
+        WriteData((y_end >> 8) & 0xFF);
+        WriteData(y_end & 0xFF);                      // YEND
         
         sendCommand(ST77XX_SLPOUT); //  7: hack
         delay(10);
