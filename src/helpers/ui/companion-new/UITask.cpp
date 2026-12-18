@@ -1887,6 +1887,25 @@ void UITask::toggleGPS() {
           _node_prefs->getGpsPrefs()->setGpsEnabled(*_sensors, true);
           notify(UIEventType::ack);
         }
+#ifdef RAK_WISMESHTAP
+        // Hardening: GPS soft-off must never drop 3V3_S (TFT + FT6336 share WB_IO2).
+        // Re-assert rail + backlight after every toggle so a bad power path cannot hard-lock.
+#ifdef PIN_3V3_EN
+        pinMode(PIN_3V3_EN, OUTPUT);
+        digitalWrite(PIN_3V3_EN, HIGH);
+#endif
+#if PIN_TFT_LEDA_CTL != -1
+        pinMode(PIN_TFT_LEDA_CTL, OUTPUT);
+#ifdef PIN_TFT_LEDA_CTL_ACTIVE
+        digitalWrite(PIN_TFT_LEDA_CTL, PIN_TFT_LEDA_CTL_ACTIVE);
+#else
+        digitalWrite(PIN_TFT_LEDA_CTL, HIGH);
+#endif
+#endif
+        if (_display != NULL) {
+          _display->turnOn();
+        }
+#endif
         the_mesh->savePrefs();
         showAlert(_node_prefs->getGpsPrefs()->isGpsEnabled() ? "GPS: Enabled" : "GPS: Disabled", 800);
         _next_refresh = 0;
