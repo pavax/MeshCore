@@ -37,7 +37,7 @@ Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firm
 
 **Phase 3:** On-device chats MVP — CHATS home page + list/thread/compose. Reuses Phase 2 keyboard. RAM-light ring (`UI_CHAT_HISTORY=12`, list 8). Not full Meshtastic parity (no persistent DB, no channel join UI, 48-char compose).
 
-**Touch:** Single locked I2C bus; ~50 Hz poll; no INT on WB_IO6. **L/R on finger-down** + **horizontal swipe** page nav (also leave Hibernate); **center/activate on release** (hold ≥70 ms); **vertical swipe** scrolls Chats list/thread only (not page nav). **Hibernate: L/R exits; only center double-confirm hibernates.** Loading/splash show `FIRMWARE_VERSION` + `__DATE__ __TIME__`. Title bar: **thin globe (GPS) + BT rune** + battery (charge bolt inside pack). Boot: `Touch OK (I2C1|2)`.
+**Touch:** Single locked I2C bus; ~50 Hz poll; no INT on WB_IO6. **L/R on finger-down** + **horizontal swipe** page nav (also leave Hibernate); **center/activate on release** (hold ≥70 ms); **vertical swipe** scrolls Chats list/thread only (not page nav). **Hibernate: L/R exits; only center double-confirm hibernates.** Loading/splash show `FIRMWARE_VERSION` + `__DATE__ __TIME__`. Title bar: **thin globe (GPS) + BT rune** + battery (static level fill; no charge animation). Boot: `Touch OK (I2C1|2)`.
 
 **GPS off (critical):** RAK12500 shares **WB_IO2 / 3V3_S** with the TFT + FT6336. GPS disable is **soft-off only** (stop polling; keep rail HIGH). Never drive WB_IO2 LOW from the I2C GPS driver — that blacks out the display and can hard-lock until reset.
 

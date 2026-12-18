@@ -295,45 +295,23 @@ class HomeScreen : public UIScreen {
 #endif
     display.setColor(UIColor::title_txt);
 
-    bool charging = board.isExternalPowered();
-
 #ifdef RAK_WISMESHTAP
     // Fill first, then outline + cap so borders always stay complete.
-    // Charging: green animated fill (no bolt — white-on-white was unreadable).
+    // No charging animation — static level fill only (docked looks the same).
     const int maxFill = iconWidth - 2;
     int fillWidth = (batteryPercentage * maxFill) / 100;
     if (fillWidth < 0) fillWidth = 0;
     if (fillWidth > maxFill) fillWidth = maxFill;
-    const int BATT_FULL_PCT = 95;
-    ColorVal fill_color = UIColor::title_txt;
-    if (charging) {
-      fill_color = 0x07E0;  // ST77XX_GREEN — RGB overlay after mono flush
-      if (batteryPercentage >= BATT_FULL_PCT) {
-        fillWidth = maxFill;  // docked + full: solid green
-      } else {
-        // Sweep from true level → full, brief hold, repeat (~1.2s).
-        const uint32_t period = 1200;
-        const uint32_t sweep = 1000;
-        uint32_t t = millis() % period;
-        if (t >= sweep) {
-          fillWidth = maxFill;
-        } else {
-          int span = maxFill - fillWidth;
-          if (span < 1) span = 1;
-          fillWidth = fillWidth + (int)((span * t) / sweep);
-        }
-      }
-    }
     if (fillWidth > 0) {
-      display.setColor(fill_color);
       display.fillRect(iconX + 1, iconY + 1, fillWidth, iconHeight - 2);
-      display.setColor(UIColor::title_txt);
     }
     display.drawRect(iconX, iconY, iconWidth, iconHeight);
     const int cap_h = (iconHeight >= 4) ? (iconHeight - 2) : 1;
     const int cap_y = iconY + (iconHeight - cap_h) / 2;
     display.fillRect(iconX + iconWidth, cap_y, 1, cap_h);
 #else
+    bool charging = board.isExternalPowered();
+
     // battery outline
     display.drawRect(iconX, iconY, iconWidth, iconHeight);
 
@@ -1105,10 +1083,6 @@ public:
       }
 #endif
     }
-#ifdef RAK_WISMESHTAP
-    // Keep charge-fill animation smooth while docked.
-    if (board.isExternalPowered()) return 200;
-#endif
     return 5000;   // next render after 5000 ms
   }
 
