@@ -35,15 +35,20 @@ Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firm
 
 **Phase 2:** FT6336U touch + lightweight virtual keyboard (node-name edit). Tap left/right to change home pages, center to activate, title bar to edit name. GPS page shows clear ON/OFF + enable hint. No LVGL.
 
+**Phase 3:** On-device chats MVP — CHATS home page + list/thread/compose. Reuses Phase 2 keyboard. RAM-light ring (`UI_CHAT_HISTORY=12`, list 8). Not full Meshtastic parity (no persistent DB, no channel join UI, 48-char compose).
+
 **Touch:** Single locked I2C bus; ~25 Hz poll; no INT on WB_IO6. **L/R snappy** (hold ≥45 ms); **center/activate stricter** (hold ≥160 ms, smaller zone); reject vertical swipes. **Hibernate: long center hold + two confirms.** Loading/splash show `FIRMWARE_VERSION` + `__DATE__ __TIME__`. Title bar: **GPS**/`gps`, **BT**/`bt`/`Conn`. Boot: `Touch OK (I2C1|2)`.
 
-## Touch / keyboard
+## Touch / keyboard / chats
 
 | Action | Result |
 |--------|--------|
-| Tap left / right third | Prev / next home page |
-| Tap center | Activate (toggle GPS/BT, advert, …) |
-| Tap title bar | Open name keyboard (OK saves, X cancels) |
+| Tap left / right third | Prev / next home page (snappy) |
+| Tap center (longer hold) | Activate (toggle GPS/BT, advert, …) |
+| Home MSG center / CHATS page | Open chats list |
+| Chats row tap | Open thread (L/R scroll) |
+| Thread center / “write” | Compose + send via keyboard |
+| Tap title bar (longer hold) | Open name keyboard (OK saves, X cancels) |
 | Physical button | Still works as before |
 
 ## Untested on hardware
@@ -51,3 +56,4 @@ Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firm
 - Touch coordinate orientation on every unit (transform matches Meshtastic RAK14014)
 - Keyboard usability / SoftDevice + I2C contention
 - BLE reconnect soak with touch enabled
+- On-device send against live mesh peers / channels

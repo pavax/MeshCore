@@ -25,7 +25,7 @@ public:
 private:
   static const int ROWS = 4;
   static const int COLS = 11;
-  static const int MAX_LEN = 31;
+  static const int MAX_LEN = 48;  // short on-device compose (RAM-aware)
 
   char _buf[MAX_LEN + 1];
   char _header[20];

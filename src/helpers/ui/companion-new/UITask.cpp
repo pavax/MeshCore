@@ -36,6 +36,7 @@
 #if UI_HAS_TOUCH
   #include <helpers/ui/FT6336Touch.h>
   #include "VirtualKeyboard.h"
+  #include "ChatUI.h"
   static FT6336Touch tap_touch;
 #endif
 
@@ -152,6 +153,9 @@ class HomeScreen : public UIScreen {
   enum HomePage {
     FIRST,
     RECENT,
+#if UI_HAS_TOUCH
+    CHATS,
+#endif
     RADIO,
 #ifdef BLE_PIN_CODE
     BLUETOOTH,
@@ -558,6 +562,18 @@ public:
       if (y == 20) {
         display.drawTextCentered(display.width() / 2, 32, "No recent adverts");
       }
+#if UI_HAS_TOUCH
+    } else if (_page == HomePage::CHATS) {
+      display.setColor(UIColor::corp_blue);
+      display.setTextSize(2);
+      display.drawTextCentered(display.width() / 2, 22, "CHATS");
+      display.setTextSize(1);
+      display.setColor(UIColor::primary_txt);
+      sprintf(tmp, "unread:%d", _task->getMsgCount());
+      display.drawTextCentered(display.width() / 2, 42, tmp);
+      display.setColor(UIColor::secondary_txt);
+      display.drawTextCentered(display.width() / 2, 54, "open: " PRESS_LABEL);
+#endif
     } else if (_page == HomePage::RADIO) {
       display.setColor(UIColor::primary_txt);
       display.setTextSize(1);
@@ -817,6 +833,11 @@ public:
       if (_page == HomePage::RECENT) {
         _task->showAlert("Recent adverts", 800);
       }
+#if UI_HAS_TOUCH
+      if (_page == HomePage::CHATS) {
+        _task->showAlert("On-device chats", 800);
+      }
+#endif
 #if UI_DISCOVER_SCREEN
       if (_page == HomePage::DISCOVERY) {
         _task->showAlert("Repeater disc", 800);
@@ -825,9 +846,17 @@ public:
       return true;
     }
 #if UI_HAS_TOUCH
-    // Edit node name from home / title
+    // Title/select = rename; center on home MSG = open chats
     if (c == KEY_SELECT && _page == HomePage::FIRST) {
       _task->openNameEditor();
+      return true;
+    }
+    if (c == KEY_ENTER && _page == HomePage::FIRST) {
+      _task->openChatsList();
+      return true;
+    }
+    if (c == KEY_ENTER && _page == HomePage::CHATS) {
+      _task->openChatsList();
       return true;
     }
 #endif
@@ -1098,8 +1127,9 @@ public:
 #if UI_HAS_TOUCH
   bool handleTap(int16_t lx, int16_t ly) override {
     (void)lx; (void)ly;
-    // Any tap clears current / goes home when empty.
-    return handleInput(KEY_ENTER);
+    // Tap opens chats list (history kept in ChatStore); button NEXT still cycles.
+    _task->openChatsList();
+    return true;
   }
 #endif
 };
@@ -1149,6 +1179,9 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
   msg_preview = new MsgPreviewScreen(this, &rtc_clock);
 #if UI_HAS_TOUCH
   name_edit = new NameEditScreen(this);
+  chats_list = new ChatsListScreen(this);
+  chat_thread = new ChatThreadScreen(this);
+  chat_compose = new ChatComposeScreen(this);
   // FT6336U: lock to one bus; rate-limited poll (no INT — SoftDevice/NFC pin).
   if (tap_touch.begin(SCREEN_TOUCH_INT, FT6336_I2C_ADDR)) {
     char msg[28];
@@ -1172,6 +1205,72 @@ void UITask::openNameEditor() {
   }
 #endif
 }
+
+#if UI_HAS_TOUCH
+void UITask::openChatsList() {
+  if (chats_list) {
+    ((ChatsListScreen*)chats_list)->open();
+    setCurrScreen(chats_list);
+    _next_refresh = 0;
+  }
+}
+
+void UITask::openChatThread(uint8_t kind, const uint8_t* pubkey8, uint8_t channel_idx, const char* name) {
+  if (chat_thread) {
+    ((ChatThreadScreen*)chat_thread)->open(kind, pubkey8, channel_idx, name);
+    setCurrScreen(chat_thread);
+    _next_refresh = 0;
+  }
+}
+
+void UITask::openChatCompose() {
+  if (!chat_compose || !chat_thread) return;
+  auto* thr = (ChatThreadScreen*)chat_thread;
+  ((ChatComposeScreen*)chat_compose)->open(thr->name());
+  setCurrScreen(chat_compose);
+  _next_refresh = 0;
+}
+
+void UITask::openChatThreadFromCompose() {
+  if (chat_thread) {
+    setCurrScreen(chat_thread);
+    _next_refresh = 0;
+  }
+}
+
+bool UITask::sendChatText(const char* text) {
+  if (!text || !text[0] || !the_mesh || !chat_thread || !_node_prefs) return false;
+  auto* thr = (ChatThreadScreen*)chat_thread;
+  uint32_t ts = rtc_clock.getCurrentTime();
+
+  if (thr->kind() == CHAT_KIND_DM) {
+    ContactInfo* c = the_mesh->lookupContactByPubKey(thr->pubkey(), 8);
+    if (!c) {
+      showAlert("Unknown contact", 1200);
+      return false;
+    }
+    uint32_t expected_ack = 0, est_timeout = 0;
+    int r = the_mesh->sendMessage(*c, ts, 0, text, expected_ack, est_timeout);
+    if (r == MSG_SEND_FAILED) return false;
+    _chat.addDm(c->id.pub_key, c->name, text, ts, true);
+    notify(UIEventType::ack);
+    return true;
+  }
+
+  ChannelDetails ch;
+  if (!the_mesh->getChannel(thr->channelIdx(), ch) || ch.name[0] == 0) {
+    showAlert("Unknown channel", 1200);
+    return false;
+  }
+  int text_len = (int)strlen(text);
+  if (!the_mesh->sendGroupMessage(ts, ch.channel, _node_prefs->node_name, text, text_len)) {
+    return false;
+  }
+  _chat.addChannel(thr->channelIdx(), ch.name, text, ts, true);
+  notify(UIEventType::ack);
+  return true;
+}
+#endif
 
 void UITask::showAlert(const char* text, int duration_millis) {
   strcpy(_alert, text);
@@ -1211,9 +1310,21 @@ void UITask::onMessageRecv(mesh::Packet *pkt, const ContactInfo &from, uint8_t t
   // we only want to show text messages on display, not cli data
   if (!(txt_type == TXT_TYPE_PLAIN || txt_type == TXT_TYPE_SIGNED_PLAIN)) return;
 
+#if UI_HAS_TOUCH
+  _chat.addDm(from.id.pub_key, from.name, text, sender_timestamp ? sender_timestamp : rtc_clock.getCurrentTime(), false);
+  // Stay in thread/compose if already viewing chats
+  bool in_chat_ui = (curr == chats_list || curr == chat_thread || curr == chat_compose);
+#else
+  bool in_chat_ui = false;
+#endif
+
   uint8_t path_count = pkt->isRouteFlood() ? pkt->getPathHashCount() : 0xFF;
   ((MsgPreviewScreen *) msg_preview)->addPreview(path_count, from.name, text);
-  setCurrScreen(msg_preview);
+  if (!in_chat_ui) {
+    setCurrScreen(msg_preview);
+  } else {
+    _next_refresh = 0;
+  }
 
   if (_display != NULL) {
     if (!_display->isOn() && !hasConnection()) {
@@ -1234,9 +1345,24 @@ void UITask::onMessageRecv(mesh::Packet *pkt, const ContactInfo &from, uint8_t t
 }
 
 void UITask::onChannelMessageRecv(mesh::Packet *pkt, ChannelDetails& channel_details, const char* text) {
+#if UI_HAS_TOUCH
+  {
+    int cidx = the_mesh ? the_mesh->findChannelIdx(channel_details.channel) : -1;
+    if (cidx < 0) cidx = 0;
+    _chat.addChannel((uint8_t)cidx, channel_details.name, text, rtc_clock.getCurrentTime(), false);
+  }
+  bool in_chat_ui = (curr == chats_list || curr == chat_thread || curr == chat_compose);
+#else
+  bool in_chat_ui = false;
+#endif
+
   uint8_t path_count = pkt->isRouteFlood() ? pkt->getPathHashCount() : 0xFF;
   ((MsgPreviewScreen *) msg_preview)->addPreview(path_count, channel_details.name, text);
-  setCurrScreen(msg_preview);
+  if (!in_chat_ui) {
+    setCurrScreen(msg_preview);
+  } else {
+    _next_refresh = 0;
+  }
 
   if (_display != NULL) {
     if (!_display->isOn() && !hasConnection()) {
@@ -1256,6 +1382,12 @@ void UITask::onChannelMessageRecv(mesh::Packet *pkt, ChannelDetails& channel_det
 void UITask::onQueueSizeChanged(int msgcount) {
   _msgcount = msgcount;
   if (msgcount == 0) {
+#if UI_HAS_TOUCH
+    // Companion app drained offline queue — don't yank on-device chat UI
+    if (curr == chats_list || curr == chat_thread || curr == chat_compose || curr == name_edit) {
+      return;
+    }
+#endif
     gotoHomeScreen();
   }
 }
