@@ -271,11 +271,17 @@ class HomeScreen : public UIScreen {
     if (batteryPercentage > 100) batteryPercentage = 100; // Clamp to 100%
 
 #ifdef RAK_WISMESHTAP
-    // Slightly taller so a lightning bolt can sit inside the pack while charging.
-    const int iconWidth = 11;
-    const int iconHeight = 6;
+    // Match physical height of 8x8 GPS/BT chrome (STATUS_ICON_SCALE / SCALE_Y).
+#ifndef DISPLAY_STATUS_ICON_SCALE
+  #define DISPLAY_STATUS_ICON_SCALE 2.25f
+#endif
+#ifndef DISPLAY_SCALE_Y
+  #define DISPLAY_SCALE_Y 3.75f
+#endif
+    const int iconWidth = 12;
+    const int iconHeight = (int)((8.f * DISPLAY_STATUS_ICON_SCALE) / DISPLAY_SCALE_Y + 0.5f); // ~5
     const int glyphGap = 5;
-    const int iconY = 1;
+    const int iconY = (12 - iconHeight) / 2;  // center in title strip with GPS/BT
     int iconX = display.width() - iconWidth - 4;
 #else
     const int iconWidth = 24;
@@ -297,18 +303,18 @@ class HomeScreen : public UIScreen {
       display.fillRect(iconX + 1, iconY + 1, fillWidth, iconHeight - 2);
     }
     display.drawRect(iconX, iconY, iconWidth, iconHeight);
-    display.fillRect(iconX + iconWidth, iconY + 2, 1, iconHeight - 4);
+    const int cap_h = (iconHeight >= 4) ? (iconHeight - 2) : 1;
+    const int cap_y = iconY + (iconHeight - cap_h) / 2;
+    display.fillRect(iconX + iconWidth, cap_y, 1, cap_h);
 
     // Charging: punch a thin lightning bolt into the pack (no separate flash glyph).
-    if (charging) {
-      const int bx = iconX + 4;
+    if (charging && iconHeight >= 5) {
+      const int bx = iconX + iconWidth / 2 - 1;
       const int by = iconY + 1;
       display.setColor(UIColor::window_bkg);
-      display.fillRect(bx + 2, by, 1, 1);
-      display.fillRect(bx + 1, by + 1, 2, 1);
-      display.fillRect(bx, by + 2, 4, 1);
-      display.fillRect(bx + 2, by + 3, 2, 1);
-      display.fillRect(bx + 2, by + 4, 1, 1);
+      display.fillRect(bx + 1, by, 1, 1);
+      display.fillRect(bx, by + 1, 3, 1);
+      display.fillRect(bx + 1, by + 2, 1, 1);
       display.setColor(UIColor::title_txt);
     }
 #else
