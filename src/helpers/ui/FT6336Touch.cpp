@@ -21,7 +21,7 @@
 #endif
 // Release-path (center/title) brush floor. L/R fires on down with hold=0.
 #ifndef FT6336_HOLD_MS
-  #define FT6336_HOLD_MS 20
+  #define FT6336_HOLD_MS 10
 #endif
 // Near-zero between gestures; _emitted blocks double-fire within one contact.
 #ifndef FT6336_COOLDOWN_MS

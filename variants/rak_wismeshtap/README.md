@@ -37,7 +37,7 @@ Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firm
 
 **Phase 3:** On-device chats MVP — CHATS home page + list/thread/compose. Reuses Phase 2 keyboard. RAM-light ring (`UI_CHAT_HISTORY=12`, list 8). Not full Meshtastic parity (no persistent DB, no channel join UI, 48-char compose).
 
-**Touch:** Single locked I2C bus; ~50 Hz poll; no INT on WB_IO6. **L/R on finger-down** + **horizontal swipe** page nav (also leave Hibernate); **center/activate on release** (hold ≥160 ms); **vertical swipe OFF for page nav** (TODO: content scroll in chats/lists). **Hibernate: L/R exits; only center double-confirm hibernates.** Loading/splash show `FIRMWARE_VERSION` + `__DATE__ __TIME__`. Title bar: **GPS**/`gps`, **BT**/`bt`/`Conn`. Boot: `Touch OK (I2C1|2)`.
+**Touch:** Single locked I2C bus; ~50 Hz poll; no INT on WB_IO6. **L/R on finger-down** + **horizontal swipe** page nav (also leave Hibernate); **center/activate on release** (hold ≥70 ms); **vertical swipe OFF for page nav** (TODO: content scroll in chats/lists). **Hibernate: L/R exits; only center double-confirm hibernates.** Loading/splash show `FIRMWARE_VERSION` + `__DATE__ __TIME__`. Title bar: **GPS**/`gps`, **BT**/`bt`/`Conn`. Boot: `Touch OK (I2C1|2)`.
 
 ## Touch / keyboard / chats
 
@@ -46,7 +46,7 @@ Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firm
 | Touch left / right (finger-down) | Prev / next home page (immediate) |
 | Horizontal swipe | Prev / next page (finger-left = next) |
 | Vertical swipe | Not page nav (TODO: scroll chats/lists) |
-| Center release (longer hold) | Activate (toggle GPS/BT, advert, …) |
+| Center release (≥70 ms) | Activate (toggle GPS/BT, advert, …) |
 | Home MSG center / CHATS page | Open chats list |
 | Chats row tap | Open thread (L/R scroll) |
 | Thread center / “write” | Compose + send via keyboard |
