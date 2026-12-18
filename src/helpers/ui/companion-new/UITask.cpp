@@ -221,6 +221,32 @@ class HomeScreen : public UIScreen {
   uint32_t discovery_req_time = 0;
 #endif
 
+  // Last drawn Aktion button hit box (logical coords); tapping it = KEY_ENTER.
+  bool _aktion_hit = false;
+  int16_t _aktion_x0 = 0, _aktion_y0 = 0, _aktion_x1 = 0, _aktion_y1 = 0;
+
+  // Center-action hint as an outlined button (not plain text).
+  void drawAktionButton(DisplayDriver& display, int mid_x, int y, const char* label) {
+    display.setTextSize(1);
+    const int tw = display.getTextWidth(label);
+    const int pad_x = 4;
+    const int pad_y = 2;
+    const int th = 10;  // size-1 row height in logical UI
+    const int bw = tw + pad_x * 2;
+    const int bh = th + pad_y * 2;
+    const int bx = mid_x - bw / 2;
+    const int by = y - pad_y;
+    display.drawRect(bx, by, bw, bh);
+    display.drawTextCentered(mid_x, y, label);
+    // Inflate slightly for fat-finger; used by handleTap as the activate target.
+    const int inflate = 3;
+    _aktion_x0 = (int16_t)(bx - inflate);
+    _aktion_y0 = (int16_t)(by - inflate);
+    _aktion_x1 = (int16_t)(bx + bw + inflate);
+    _aktion_y1 = (int16_t)(by + bh + inflate);
+    _aktion_hit = true;
+  }
+
   void renderBatteryIndicator(DisplayDriver& display, uint16_t batteryMilliVolts) {
     // Convert millivolts to percentage
 #ifndef BATT_MIN_MILLIVOLTS
@@ -455,6 +481,7 @@ public:
   }
 
   int render(DisplayDriver& display) override {
+    _aktion_hit = false;  // redraw will re-register if this page has an Aktion button
     display.setColor(UIColor::title_bkg);
     display.fillRect(0, 0, display.width(), 12);
     char tmp[80];
@@ -639,7 +666,7 @@ public:
       sprintf(tmp, "unread:%d", _task->getMsgCount());
       display.drawTextCentered(display.width() / 2, 42, tmp);
       display.setColor(UIColor::secondary_txt);
-      display.drawTextCentered(display.width() / 2, 54, HINT_OPEN);
+      drawAktionButton(display, display.width() / 2, 54, HINT_OPEN);
 #endif
     } else if (_page == HomePage::RADIO) {
       display.setColor(UIColor::primary_txt);
@@ -884,7 +911,8 @@ public:
         return 1000; // more frequent updates just after req
       } else if (count < DISCOVERED_NODES_TABLE_SIZE -1) { // show only 5 sec after last disc
         y = 10 + 11 * DISCOVERED_NODES_TABLE_SIZE;
-        display.drawTextCentered(display.width() / 2, y, HINT_DISCOVER);
+        display.setColor(UIColor::secondary_txt);
+        drawAktionButton(display, display.width() / 2, y, HINT_DISCOVER);
       }
 #endif
 #ifndef UI_NO_HIBERNATE
@@ -899,12 +927,12 @@ public:
         display.drawXbm((display.width() - 32) / 2, 14, power_icon, 32, 32);
         display.drawTextCentered(display.width() / 2, 48, "CONFIRM?");
         display.setColor(UIColor::secondary_txt);
-        display.drawTextCentered(display.width() / 2, 58, HINT_AGAIN);
+        drawAktionButton(display, display.width() / 2, 58, HINT_AGAIN);
         return 500; // refresh while armed
       } else {
         display.setColor(UIColor::secondary_txt);
         display.drawXbm((display.width() - 32) / 2, 18, power_icon, 32, 32);
-        display.drawTextCentered(display.width() / 2, 64 - 11, HINT_HIBERNATE);
+        drawAktionButton(display, display.width() / 2, 64 - 11, HINT_HIBERNATE);
       }
 #endif
     }
@@ -1030,14 +1058,21 @@ public:
     }
 
     // L/R always leave any page (including Hibernate) — never gate behind confirm.
-    if (ly >= 12 && ly <= 58) {
+    // Skip L/R steal when the tap is on the Aktion button (often near bottom center).
+    const bool on_aktion = _aktion_hit && lx >= _aktion_x0 && lx <= _aktion_x1
+        && ly >= _aktion_y0 && ly <= _aktion_y1;
+    if (!on_aktion && ly >= 12 && ly <= 58) {
       if (lx < 36) return handleInput(KEY_PREV);
       if (lx > 92) return handleInput(KEY_NEXT);
     }
 
+    // Bordered Aktion control is the preferred activate target (same as center KEY_ENTER).
+    if (on_aktion && long_enough)
+      return handleInput(KEY_ENTER);
+
 #ifndef UI_NO_HIBERNATE
     if (_page == HomePage::SHUTDOWN) {
-      // Center only: long hold + existing 2-tap confirm. Dead zones ignored.
+      // Center icon still works for 2-tap confirm; Aktion button handled above.
       if (lx >= 52 && lx <= 76 && ly >= 16 && ly <= 52 && long_enough)
         return handleInput(KEY_ENTER);
       return false;
