@@ -23,6 +23,8 @@ Artifacts (after a successful build):
 
 Default BLE PIN: **123456** (forced static via `BLE_FORCE_STATIC_PIN` — stock MeshCore would otherwise pick a random PIN when a display is present). Home screen shows `Pin:123456` until paired.
 
+Clock: RTC is UTC; TFT applies `tz_offset` (default **+1** for Europe/Zurich winter CET). Summer CEST: `set tz.offset 2` (or app setting).
+
 Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firmware** → select the OTA **`.zip`** (not UF2).
 
 ## Phase 1 scope

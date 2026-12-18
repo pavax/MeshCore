@@ -223,35 +223,36 @@ void ST7789Display::drawRect(int x, int y, int w, int h) {
 }
 
 void ST7789Display::drawXbm(int x, int y, const uint8_t* bits, int w, int h) {
-  // Calculate the base position in display coordinates
-  uint16_t startX = x * SCALE_X + X_OFFSET;
-  uint16_t startY = y * SCALE_Y + Y_OFFSET;
-  
-  // Width in bytes for bitmap processing
+#ifdef RAK_WISMESHTAP
+  // Status glyphs must stay square; asymmetric SCALE_Y made bolts/battery icons huge.
+  const float sx = (SCALE_X < SCALE_Y) ? SCALE_X : SCALE_Y;
+  const float sy = sx;
+#else
+  const float sx = SCALE_X;
+  const float sy = SCALE_Y;
+#endif
+  uint16_t startX = x * sx + X_OFFSET;
+  uint16_t startY = y * sy + Y_OFFSET;
+
   uint16_t widthInBytes = (w + 7) / 8;
-  
-  // Process the bitmap row by row
+
   for (uint16_t by = 0; by < h; by++) {
-    // Calculate the target y-coordinates for this logical row
-    int y1 = startY + (int)(by * SCALE_Y);
-    int y2 = startY + (int)((by + 1) * SCALE_Y);
+    int y1 = startY + (int)(by * sy);
+    int y2 = startY + (int)((by + 1) * sy);
     int block_h = y2 - y1;
-    
-    // Scan across the row bit by bit
+    if (block_h < 1) block_h = 1;
+
     for (uint16_t bx = 0; bx < w; bx++) {
-      // Calculate the target x-coordinates for this logical column
-      int x1 = startX + (int)(bx * SCALE_X);
-      int x2 = startX + (int)((bx + 1) * SCALE_X);
+      int x1 = startX + (int)(bx * sx);
+      int x2 = startX + (int)((bx + 1) * sx);
       int block_w = x2 - x1;
-      
-      // Get the current bit
+      if (block_w < 1) block_w = 1;
+
       uint16_t byteOffset = (by * widthInBytes) + (bx / 8);
       uint8_t bitMask = 0x80 >> (bx & 7);
       bool bitSet = pgm_read_byte(bits + byteOffset) & bitMask;
-      
-      // If the bit is set, draw a block of pixels
+
       if (bitSet) {
-        // Draw the block as a filled rectangle
         display.fillRect(x1, y1, block_w, block_h);
       }
     }

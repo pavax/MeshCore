@@ -53,7 +53,10 @@ public:
   uint8_t agc_reset_interval = 0;  // secs / 4
   char default_scope_name[31];
   uint8_t default_scope_key[16];
-  float tz_offset = 0;
+#ifndef TZ_OFFSET_HOURS
+  #define TZ_OFFSET_HOURS 0
+#endif
+  float tz_offset = TZ_OFFSET_HOURS;
   float adc_multiplier = 0;   // battery ADC multiplier, 0 = board default
 #ifdef ENABLE_WIFI_INTERFACE
   #ifndef WIFI_SSID
