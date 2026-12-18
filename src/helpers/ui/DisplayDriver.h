@@ -39,6 +39,19 @@ public:
   virtual void printWordWrap(const char* str, int max_width) { print(str); }   // fallback to basic print() if no override
   virtual void fillRect(int x, int y, int w, int h) = 0;
   virtual void drawRect(int x, int y, int w, int h) = 0;
+  // Optional geometry (default no-op). ST7789 implements for COG compass, etc.
+  virtual void drawCircle(int x, int y, int radius) { (void)x; (void)y; (void)radius; }
+  virtual void drawLine(int x0, int y0, int x1, int y1) {
+    (void)x0; (void)y0; (void)x1; (void)y1;
+  }
+  virtual void fillTriangle(int x0, int y0, int x1, int y1, int x2, int y2) {
+    (void)x0; (void)y0; (void)x1; (void)y1; (void)x2; (void)y2;
+  }
+  // Meshtastic-style COG rose: circle + north arrow + "N". headingDeg = COG; top = forward.
+  // When !valid, draws the ring and leaves the caller to stamp status text.
+  virtual void drawCompassRose(int cx, int cy, int radius, bool valid, float headingDeg) {
+    (void)cx; (void)cy; (void)radius; (void)valid; (void)headingDeg;
+  }
   virtual void drawXbm(int x, int y, const uint8_t* bits, int w, int h) = 0;
   virtual uint16_t getTextWidth(const char* str) = 0;
   virtual void drawTextCentered(int mid_x, int y, const char* str) {   // helper method (override to optimise)

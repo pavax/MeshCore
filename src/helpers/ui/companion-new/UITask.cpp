@@ -786,9 +786,11 @@ public:
       }
 
 #ifdef RAK_WISMESHTAP
-      // No center toggle icon — status rows + bottom GPS Ein/Aus button.
+      // Status rows left + Meshtastic-style COG rose right (u-blox headMot only when moving).
       int y = 18;
       display.setTextSize(1);
+      bool cog_valid = false;
+      float cog_deg = 0.0f;
       if (nmea == NULL) {
         display.setColor(UIColor::secondary_txt);
         display.drawTextCentered(display.width() / 2, y, "GPS nicht erreichbar");
@@ -796,40 +798,64 @@ public:
         display.setColor(UIColor::secondary_txt);
         display.drawTextCentered(display.width() / 2, 28, "GPS: AUS");
       } else {
+        const int compass_r = 16;
+        const int compass_cx = display.width() - compass_r - 3;
+        const int compass_cy = 29;
+        const int text_right = compass_cx - compass_r - 2;
+
+        cog_valid = nmea->getCourseOverGroundDeg(cog_deg);
+
         display.setColor(UIColor::secondary_txt);
-        display.drawTextLeftAlign(0, y, "Satelliten");
+        display.drawTextLeftAlign(0, y, "Sat");
         display.setColor(UIColor::primary_txt);
         sprintf(buf, "%d", nmea->satellitesCount());
-        display.drawTextRightAlign(display.width() - 1, y, buf);
+        display.drawTextRightAlign(text_right, y, buf);
         y += 9;
         display.setColor(UIColor::secondary_txt);
         display.drawTextLeftAlign(0, y, "Alter");
         display.setColor(UIColor::primary_txt);
         if (strncmp(age_buf, "Alter ", 6) == 0)
-          display.drawTextRightAlign(display.width() - 1, y, age_buf + 6);
+          display.drawTextRightAlign(text_right, y, age_buf + 6);
         else
-          display.drawTextRightAlign(display.width() - 1, y, age_buf);
+          display.drawTextRightAlign(text_right, y, age_buf);
         if (hasFix) {
           y += 9;
           display.setColor(UIColor::secondary_txt);
-          display.drawTextLeftAlign(0, y, "Position");
+          display.drawTextLeftAlign(0, y, "Pos");
           display.setColor(UIColor::primary_txt);
-          sprintf(buf, "%.4f %.4f",
+          sprintf(buf, "%.3f %.3f",
               nmea->getLatitude() / 1000000., nmea->getLongitude() / 1000000.);
-          display.drawTextRightAlign(display.width() - 1, y, buf);
+          display.drawTextRightAlign(text_right, y, buf);
           y += 9;
           if (y + 9 < aktionContentCeiling(display)) {
             display.setColor(UIColor::secondary_txt);
             display.drawTextLeftAlign(0, y, "Hoehe");
             display.setColor(UIColor::primary_txt);
-            sprintf(buf, "%.1fm", nmea->getAltitude() / 1000.);
-            display.drawTextRightAlign(display.width() - 1, y, buf);
+            sprintf(buf, "%.0fm", nmea->getAltitude() / 1000.);
+            display.drawTextRightAlign(text_right, y, buf);
           }
+        }
+        if (cog_valid && y + 9 < aktionContentCeiling(display)) {
+          y += 9;
+          display.setColor(UIColor::secondary_txt);
+          display.drawTextLeftAlign(0, y, "Kurs");
+          display.setColor(UIColor::primary_txt);
+          sprintf(buf, "%d", (int)(cog_deg + 0.5f));
+          display.drawTextRightAlign(text_right, y, buf);
+        }
+
+        display.setColor(UIColor::primary_txt);
+        display.drawCompassRose(compass_cx, compass_cy, compass_r, cog_valid, cog_deg);
+        if (!cog_valid) {
+          display.setColor(UIColor::secondary_txt);
+          display.drawTextCentered(compass_cx, compass_cy - 6, "No");
+          display.drawTextCentered(compass_cx, compass_cy + 2, "Kurs");
         }
       }
       display.setColor(UIColor::title_txt);
       drawAktionButton(display, gps_state ? HINT_GPS_OFF : HINT_GPS_ON);
-      return gps_state ? 2000 : 5000;
+      if (!gps_state) return 5000;
+      return cog_valid ? 500 : 1000;
 #else
       display.setColor(gps_state ? UIColor::corp_blue : UIColor::secondary_txt);
       display.drawXbm((display.width() - 32) / 2, 14,

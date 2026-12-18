@@ -56,6 +56,27 @@ public:
         return _useI2c ? _lastFix.satellites : _nmea.satellitesCount();
     }
 
+    // u-blox headMot is only trustworthy while moving; hide the rose when stationary.
+    static constexpr long kCogMinSpeedMmS = 500;           // 0.5 m/s
+    static constexpr unsigned long kCogMaxHeadAccE5 = 2500000UL;  // 25°
+
+    bool getCourseOverGroundDeg(float& deg_out) override {
+        if (!_useI2c || !_gpsOn || !_driver.hasFix()) return false;
+        const long speed = _driver.getGroundSpeedMmS();
+        if (speed < kCogMinSpeedMmS) return false;
+        if (_driver.getHeadingAccE5() > kCogMaxHeadAccE5) return false;
+        float deg = _driver.getHeadingE5() / 100000.0f;
+        while (deg < 0.0f) deg += 360.0f;
+        while (deg >= 360.0f) deg -= 360.0f;
+        deg_out = deg;
+        return true;
+    }
+
+    long getGroundSpeedMmS() override {
+        if (!_useI2c || !_gpsOn || !_driver.hasFix()) return 0;
+        return _driver.getGroundSpeedMmS();
+    }
+
     bool isValid() override {
         return _useI2c ? _driver.hasFix() : _nmea.isValid();
     }
