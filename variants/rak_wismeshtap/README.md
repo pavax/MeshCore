@@ -29,18 +29,23 @@ Display: companion UI is 128×64 mapped full-bleed onto 320×240 (`SCALE` 2.5×3
 
 Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firmware** → select the OTA **`.zip`** (not UF2).
 
-## Phase 1 scope
+## Scope
 
-- companion-new UI on ST7789 (status + BLE PIN)
-- physical button nav (`PIN_USER_BTN=9` / WB_IO5)
-- TFT stay-lit for pairing (no auto-off blanking rail/backlight)
-- **not** included: capacitive touch, on-screen keyboard, LVGL/WADAMESH
+**Phase 1 (kept):** companion-new on ST7789, static PIN 123456, CET tz+1, full-panel scale, modest battery chrome, button nav, TFT stay-lit.
+
+**Phase 2:** FT6336U touch (I2C2 / `WB_IO6` INT) + lightweight virtual keyboard (node-name edit). Tap left/right to change home pages, center to activate, title bar to edit name. GPS page shows clear ON/OFF + enable hint. No LVGL.
+
+## Touch / keyboard
+
+| Action | Result |
+|--------|--------|
+| Tap left / right third | Prev / next home page |
+| Tap center | Activate (toggle GPS/BT, advert, …) |
+| Tap title bar | Open name keyboard (OK saves, X cancels) |
+| Physical button | Still works as before |
 
 ## Untested on hardware
 
-Confirm on a real TAP V1 after this fix build:
-
-- TFT stays on after "Loading..." through splash → home PIN
-- BLE pair with **123456** on iOS
-- Button navigation
-- SoftDevice reconnect soak (known nRF52 companion class of bugs)
+- Touch coordinate orientation on every unit (transform matches Meshtastic RAK14014)
+- Keyboard usability / SoftDevice + I2C contention
+- BLE reconnect soak with touch enabled

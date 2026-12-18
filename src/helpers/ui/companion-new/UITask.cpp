@@ -25,10 +25,18 @@
   #define UI_RECENT_LIST_SIZE 4
 #endif
 
-#if UI_HAS_JOYSTICK || UI_HAS_ROTARY_INPUT
+#if UI_HAS_TOUCH
+  #define PRESS_LABEL "tap"
+#elif UI_HAS_JOYSTICK || UI_HAS_ROTARY_INPUT
   #define PRESS_LABEL "press Enter"
 #else
   #define PRESS_LABEL "long press"
+#endif
+
+#if UI_HAS_TOUCH
+  #include <helpers/ui/FT6336Touch.h>
+  #include "VirtualKeyboard.h"
+  static FT6336Touch tap_touch;
 #endif
 
 // Copied from simple_repeater
@@ -90,6 +98,14 @@ public:
       _task->gotoHomeScreen();
     }
   }
+
+#if UI_HAS_TOUCH
+  bool handleTap(int16_t lx, int16_t ly) override {
+    (void)lx; (void)ly;
+    _task->gotoHomeScreen();
+    return true;
+  }
+#endif
 };
 
 #if ENV_INCLUDE_GPS == 1
@@ -543,15 +559,15 @@ public:
         }
       }
       if (nmea != NULL && nmea->hasHardwareEnableState() && gps_state != hw_gps_state) {
-        strcpy(buf, gps_state ? "gps off(hw)" : "gps off(sw)");
+        strcpy(buf, gps_state ? "GPS OFF (hw)" : "GPS OFF (sw)");
       } else if (!gps_state) {
-        strcpy(buf, "gps off");
+        strcpy(buf, "GPS: OFF");
       } else if (period == 0) {
-        strcpy(buf, "gps on");
+        strcpy(buf, "GPS: ON");
       } else {
         char per[12];
         formatGpsPeriod(per, sizeof(per), period);
-        snprintf(buf, sizeof(buf), "%s (%s)", nmea != NULL && nmea->isActive() ? "active" : "sleep", per);
+        snprintf(buf, sizeof(buf), "GPS %s/%s", nmea != NULL && nmea->isActive() ? "ON" : "sleep", per);
       }
       display.setColor(UIColor::primary_txt);
       display.drawTextLeftAlign(0, y, buf);
@@ -563,12 +579,22 @@ public:
         display.setColor(UIColor::primary_txt);
         display.drawTextRightAlign(display.width()-1, y, fix_buf);
         y = y + 12;
+        if (!gps_state) {
+          display.setColor(UIColor::secondary_txt);
+          display.drawTextCentered(display.width() / 2, y, "enable: " PRESS_LABEL);
+          y = y + 12;
+          display.drawTextCentered(display.width() / 2, y, "(off by default)");
+          return 2000;
+        }
         display.setColor(UIColor::secondary_txt);
         display.drawTextLeftAlign(0, y, "sat");
         display.setColor(UIColor::primary_txt);
         sprintf(buf, "%d", nmea->satellitesCount());
         display.drawTextRightAlign(display.width()-1, y, buf);
-        if (!hasFix) return 5000;
+        y = y + 12;
+        display.setColor(UIColor::secondary_txt);
+        display.drawTextCentered(display.width() / 2, y, "toggle: " PRESS_LABEL);
+        if (!hasFix) return 2000;
         y = y + 12;
         display.setColor(UIColor::secondary_txt);
         display.drawTextLeftAlign(0, y, "pos");
@@ -732,6 +758,13 @@ public:
 #endif
       return true;
     }
+#if UI_HAS_TOUCH
+    // Edit node name from home / title
+    if (c == KEY_SELECT && _page == HomePage::FIRST) {
+      _task->openNameEditor();
+      return true;
+    }
+#endif
 #ifdef BLE_PIN_CODE
     if (c == KEY_ENTER && _page == HomePage::BLUETOOTH) {
       if (_task->isBluetoothEnabled()) {  // toggle Bluetooth on/off
@@ -792,7 +825,88 @@ public:
 #endif
     return false;
   }
+
+#if UI_HAS_TOUCH
+  bool handleTap(int16_t lx, int16_t ly) override {
+    // Title bar → edit name; left/right strips → page; center → activate.
+    if (ly < 12) {
+      _task->openNameEditor();
+      return true;
+    }
+    if (lx < 40) return handleInput(KEY_PREV);
+    if (lx > 88) return handleInput(KEY_NEXT);
+    return handleInput(KEY_ENTER);
+  }
+#endif
 };
+
+#if UI_HAS_TOUCH
+class NameEditScreen : public UIScreen {
+  UITask* _task;
+  VirtualKeyboard _kb;
+  bool _dirty;
+
+public:
+  NameEditScreen(UITask* task) : _task(task), _dirty(false) {}
+
+  void open() {
+    NodePrefs* prefs = _task->getNodePrefs();
+    _kb.begin(prefs ? prefs->node_name : "", "Name (OK=save)");
+    _dirty = false;
+  }
+
+  int render(DisplayDriver& display) override {
+    _kb.draw(display);
+    return 200;
+  }
+
+  bool handleInput(char c) override {
+    VirtualKeyboard::Action act;
+    char ch;
+    if (!_kb.handleKey(c, act, ch)) return false;
+    if (act == VirtualKeyboard::Enter) {
+      NodePrefs* prefs = _task->getNodePrefs();
+      if (prefs) {
+        strncpy(prefs->node_name, _kb.text(), sizeof(prefs->node_name) - 1);
+        prefs->node_name[sizeof(prefs->node_name) - 1] = 0;
+        _task->getMesh()->savePrefs();
+        _task->showAlert("Name saved", 800);
+      }
+      _task->gotoHomeScreen();
+      return true;
+    }
+    if (act == VirtualKeyboard::Cancel) {
+      _task->gotoHomeScreen();
+      return true;
+    }
+    _dirty = true;
+    return true;
+  }
+
+  bool handleTap(int16_t lx, int16_t ly) override {
+    VirtualKeyboard::Action act;
+    char ch;
+    if (!_kb.handleTap(lx, ly, act, ch)) return false;
+    if (act == VirtualKeyboard::Enter) {
+      NodePrefs* prefs = _task->getNodePrefs();
+      if (prefs) {
+        strncpy(prefs->node_name, _kb.text(), sizeof(prefs->node_name) - 1);
+        prefs->node_name[sizeof(prefs->node_name) - 1] = 0;
+        _task->getMesh()->savePrefs();
+        _task->showAlert("Name saved", 800);
+      }
+      _task->gotoHomeScreen();
+      return true;
+    }
+    if (act == VirtualKeyboard::Cancel) {
+      _task->gotoHomeScreen();
+      return true;
+    }
+    _dirty = true;
+    return true;
+  }
+};
+#endif
 
 #ifndef UI_MSG_PREVIEW_SIZE
   #define UI_MSG_PREVIEW_SIZE 78
@@ -883,6 +997,14 @@ public:
     }
     return false;
   }
+
+#if UI_HAS_TOUCH
+  bool handleTap(int16_t lx, int16_t ly) override {
+    (void)lx; (void)ly;
+    // Any tap clears current / goes home when empty.
+    return handleInput(KEY_ENTER);
+  }
+#endif
 };
 
 void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* node_prefs, MultiSerialInterface* serial,
@@ -928,7 +1050,26 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
   splash = new SplashScreen(this, ver, build_date);
   home = new HomeScreen(this, &rtc_clock, sensors, node_prefs);
   msg_preview = new MsgPreviewScreen(this, &rtc_clock);
+#if UI_HAS_TOUCH
+  name_edit = new NameEditScreen(this);
+  // Touch shares Wire1 (I2C2) with RAK14014 FT6336U; INT on WB_IO6.
+  if (!tap_touch.begin(Wire1, SCREEN_TOUCH_INT, FT6336_I2C_ADDR)) {
+    // Non-fatal: button nav still works if touch IC missing.
+  }
+#else
+  name_edit = NULL;
+#endif
   setCurrScreen(splash);
+}
+
+void UITask::openNameEditor() {
+#if UI_HAS_TOUCH
+  if (name_edit) {
+    ((NameEditScreen*)name_edit)->open();
+    setCurrScreen(name_edit);
+    _next_refresh = 0;
+  }
+#endif
 }
 
 void UITask::showAlert(const char* text, int duration_millis) {
@@ -1183,6 +1324,21 @@ void UITask::loop() {
       c = handleTripleClick(KEY_SELECT);
     }
     _analogue_pin_read_millis = millis();
+  }
+#endif
+#if UI_HAS_TOUCH
+  if (c == 0 && _display != NULL && tap_touch.isReady()) {
+    int16_t lx, ly;
+    if (tap_touch.pollLogical(lx, ly)) {
+      if (!_display->isOn()) {
+        _display->turnOn(_node_prefs->ui_max_partial);
+        _next_refresh = 0;
+      }
+      _auto_off = millis() + _node_prefs->ui_auto_off_delay * 1000;
+      if (curr && curr->handleTap(lx, ly)) {
+        _next_refresh = 0;
+      }
+    }
   }
 #endif
 #if defined(DISP_BACKLIGHT) || defined(EXP_PIN_BACKLIGHT)

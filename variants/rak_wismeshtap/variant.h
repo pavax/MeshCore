@@ -172,6 +172,15 @@ extern "C"
 #define PIN_TFT_LEDA_CTL_ACTIVE HIGH
 #define PIN_TFT_VDD_CTL         (-1)        // rail powered via WB_IO2 / PIN_3V3_EN in board begin
 
+/*
+ * FT6336U capacitive touch (RAK14014 / WisMesh TAP V1)
+ * Pin provenance: Meshtastic variants/nrf52840/rak_wismeshtap
+ */
+#define HAS_TOUCHSCREEN         1
+#define SCREEN_TOUCH_INT        WB_IO6      // 10
+#define PIN_TOUCH_INT           SCREEN_TOUCH_INT
+#define FT6336_I2C_ADDR         0x38
+
 #ifdef __cplusplus
 }
 #endif
