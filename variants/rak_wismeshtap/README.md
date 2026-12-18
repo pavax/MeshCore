@@ -37,7 +37,11 @@ Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firm
 
 **Phase 3:** On-device chats MVP — CHATS home page + list/thread/compose. Reuses Phase 2 keyboard. RAM-light ring (`UI_CHAT_HISTORY=12`, list 8). Not full Meshtastic parity (no persistent DB, no channel join UI, 48-char compose).
 
-**Touch:** Single locked I2C bus; ~50 Hz poll; no INT on WB_IO6. **L/R on finger-down** + **horizontal swipe** page nav (also leave Hibernate); **center/activate on release** (hold ≥70 ms); **vertical swipe OFF for page nav** (TODO: content scroll in chats/lists). **Hibernate: L/R exits; only center double-confirm hibernates.** Loading/splash show `FIRMWARE_VERSION` + `__DATE__ __TIME__`. Title bar: **GPS**/`gps`, **BT**/`bt`/`Conn`. Boot: `Touch OK (I2C1|2)`.
+**Touch:** Single locked I2C bus; ~50 Hz poll; no INT on WB_IO6. **L/R on finger-down** + **horizontal swipe** page nav (also leave Hibernate); **center/activate on release** (hold ≥70 ms); **vertical swipe** scrolls Chats list/thread only (not page nav). **Hibernate: L/R exits; only center double-confirm hibernates.** Loading/splash show `FIRMWARE_VERSION` + `__DATE__ __TIME__`. Title bar: **thin globe (GPS) + BT rune** + battery (charge bolt inside pack). Boot: `Touch OK (I2C1|2)`.
+
+**GPS off (critical):** RAK12500 shares **WB_IO2 / 3V3_S** with the TFT + FT6336. GPS disable is **soft-off only** (stop polling; keep rail HIGH). Never drive WB_IO2 LOW from the I2C GPS driver — that blacks out the display and can hard-lock until reset.
+
+**Status icons:** Bold 8×8 globe + BT rune at `DISPLAY_STATUS_ICON_SCALE=2.5`; RGB565 gray (off) / white (on) / amber (BT connected).
 
 ## Touch / keyboard / chats
 
@@ -45,7 +49,7 @@ Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firm
 |--------|--------|
 | Touch left / right (finger-down) | Prev / next home page (immediate) |
 | Horizontal swipe | Prev / next page (finger-left = next) |
-| Vertical swipe | Not page nav (TODO: scroll chats/lists) |
+| Vertical swipe | Scroll Chats list / thread (not pages) |
 | Center release (≥70 ms) | Activate (toggle GPS/BT, advert, …) |
 | Home MSG center / CHATS page | Open chats list |
 | Chats row tap | Open thread (L/R scroll) |

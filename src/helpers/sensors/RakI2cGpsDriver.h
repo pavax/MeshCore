@@ -13,19 +13,56 @@ class RakI2cGpsDriver : public GpsDriver {
     bool _detected = false;
     bool _started = false;
     bool _pvtSeen = false;   // a NAV-PVT has been received since boot
+    // When true, _powerPin is the shared WisBlock 3V3_S rail (WB_IO2) — also feeds TFT,
+    // touch, and other slot modules. Never drive it LOW or the display blacks out / I2C hangs.
+    bool _sharedRail = false;
+
+    static bool isSharedSlotRail(uint8_t powerPin) {
+#if defined(RAK_BOARD)
+        return powerPin == WB_IO2;
+#else
+        (void)powerPin;
+        return false;
+#endif
+    }
+
+    // WisMesh TAP: these GPIOs are display/touch/button — never use as GPS power.
+    static bool isForbiddenPowerPin(uint8_t powerPin) {
+#if defined(RAK_WISMESHTAP)
+        return powerPin == WB_IO3   // TFT backlight
+            || powerPin == WB_IO4   // TFT DC
+            || powerPin == WB_IO5   // user button (PIN_USER_BTN)
+            || powerPin == WB_IO6;  // touch INT
+#else
+        (void)powerPin;
+        return false;
+#endif
+    }
 
     bool probeRak12500(uint8_t powerPin) {
 #if defined(ETHERNET_ENABLED) && defined(RAK_BOARD)
         if (powerPin == WB_IO2) return false;
 #endif
+        if (isForbiddenPowerPin(powerPin)) return false;
+
+        const bool shared = isSharedSlotRail(powerPin);
 
 #ifndef RAK_3401
         pinMode(powerPin, OUTPUT);
-        digitalWrite(powerPin, LOW);
+        if (shared) {
+            // 3V3_S already held HIGH by board begin (TFT/touch live here). Power-cycling
+            // would black out the display for ~500 ms and risk SoftDevice I2C hangs.
+            digitalWrite(powerPin, HIGH);
+            delay(50);
+        } else {
+            digitalWrite(powerPin, LOW);
+            delay(500);
+            digitalWrite(powerPin, HIGH);
+            delay(500);
+        }
+#else
         delay(500);
-        digitalWrite(powerPin, HIGH);
 #endif
-        delay(500);
 
         if (_gnss.begin(_wire)) {
             _gnss.setI2COutput(COM_TYPE_UBX);
@@ -39,11 +76,12 @@ class RakI2cGpsDriver : public GpsDriver {
             _gnss.setMeasurementRate(1000);
             _gnss.saveConfigSelective(VAL_CFG_SUBSEC_IOPORT);
             _powerPin = powerPin;
+            _sharedRail = shared;
             return true;
         }
 
 #ifndef RAK_3401
-        if (powerPin == WB_IO2) {
+        if (shared) {
             // WB_IO2 switches the 3V3_S slot rail, which also powers a serial GPS and the other
             // slot modules. Left as an input, the rail follows whatever the base board pulls it
             // to: some keep it on, others switch it off, and the serial GPS loses power (#3830).
@@ -62,10 +100,13 @@ public:
     void begin() override {
         if (!_detected) return;
 #ifndef RAK_3401
-        pinMode(_powerPin, OUTPUT);
-        digitalWrite(_powerPin, HIGH);
+        if (_powerPin != 0) {
+            pinMode(_powerPin, OUTPUT);
+            digitalWrite(_powerPin, HIGH);  // shared rail: re-assert only; never cut
+        }
 #endif
         _started = true;
+        _pvtSeen = false;
     }
 
     void reset() override {}
@@ -73,8 +114,16 @@ public:
     void stop() override {
         if (_detected) {
 #ifndef RAK_3401
-            pinMode(_powerPin, OUTPUT);
-            digitalWrite(_powerPin, LOW);
+            if (_powerPin != 0) {
+                if (_sharedRail) {
+                    // Soft-off only: leave 3V3_S HIGH so TFT + FT6336 stay alive.
+                    pinMode(_powerPin, OUTPUT);
+                    digitalWrite(_powerPin, HIGH);
+                } else {
+                    pinMode(_powerPin, OUTPUT);
+                    digitalWrite(_powerPin, LOW);
+                }
+            }
 #endif
         }
         _started = false;
@@ -88,10 +137,18 @@ public:
     bool detect(uint32_t) override {
         if (_detected) return true;
 
+#if defined(RAK_WISMESHTAP)
+        // TAP: only the shared slot rail is valid for RAK12500; other WB_IOx are display/button.
+        if (probeRak12500(WB_IO2)) {
+            _detected = true;
+            _started = true;
+        }
+#else
         if (probeRak12500(WB_IO2) || probeRak12500(WB_IO4) || probeRak12500(WB_IO5)) {
             _detected = true;
             _started = true;
         }
+#endif
         return _detected;
     }
 

@@ -31,11 +31,18 @@ ColorVal UIColor::window_bkg = OLEDDISPLAY_COLOR::BLACK;
 ColorVal UIColor::title_bkg = OLEDDISPLAY_COLOR::BLACK;
 ColorVal UIColor::title_txt = OLEDDISPLAY_COLOR::WHITE;
 ColorVal UIColor::primary_txt = OLEDDISPLAY_COLOR::WHITE;
+#ifdef RAK_WISMESHTAP
+// Real RGB565 for status chrome contrast (OLED enum WHITE/BLACK alone was unreadable).
+ColorVal UIColor::secondary_txt = 0xAD55;   // light gray — off-state icons still visible
+ColorVal UIColor::warning_txt = 0xFE60;     // amber — BT connected
+ColorVal UIColor::corp_blue = 0x5D7F;       // sky blue — accent icons
+#else
 ColorVal UIColor::secondary_txt = OLEDDISPLAY_COLOR::WHITE;
 ColorVal UIColor::warning_txt = OLEDDISPLAY_COLOR::WHITE;
+ColorVal UIColor::corp_blue = OLEDDISPLAY_COLOR::WHITE;
+#endif
 ColorVal UIColor::popup_bkg = OLEDDISPLAY_COLOR::BLACK;
 ColorVal UIColor::popup_txt = OLEDDISPLAY_COLOR::WHITE;
-ColorVal UIColor::corp_blue = OLEDDISPLAY_COLOR::WHITE;
 
 #ifdef RAK_WISMESHTAP
 void ST7789Display::assertBacklightOn() {
@@ -180,6 +187,9 @@ void ST7789Display::startFrame(ColorVal bkg) {
   display.clear();  // TODO: use bkg
   setColor(UIColor::primary_txt);
   display.setFont(ArialMT_Plain_16);
+#ifdef RAK_WISMESHTAP
+  _rgb_overlay_n = 0;
+#endif
 }
 
 void ST7789Display::setTextSize(int sz) {
@@ -197,8 +207,22 @@ void ST7789Display::setTextSize(int sz) {
 
 void ST7789Display::setColor(ColorVal c) {
   _color = c;
+#ifdef RAK_WISMESHTAP
+  // Pass-through RGB565 for secondary/warning/corp colors; keep OLED enum for B/W text.
+  if (c == (ColorVal)OLEDDISPLAY_COLOR::BLACK) {
+    display.setColor(OLEDDISPLAY_COLOR::BLACK);
+    display.setRGB(ST77XX_BLACK);
+  } else if (c == (ColorVal)OLEDDISPLAY_COLOR::WHITE) {
+    display.setColor(OLEDDISPLAY_COLOR::WHITE);
+    display.setRGB(ST77XX_WHITE);
+  } else {
+    display.setColor(OLEDDISPLAY_COLOR::WHITE);
+    display.setRGB(c);
+  }
+#else
   display.setColor((OLEDDISPLAY_COLOR)_color);
   display.setRGB(_color == OLEDDISPLAY_COLOR::WHITE ? ST77XX_WHITE : ST77XX_BLACK);
+#endif
 }
 
 void ST7789Display::setCursor(int x, int y) {
@@ -215,7 +239,21 @@ void ST7789Display::printWordWrap(const char* str, int max_width) {
 }
 
 void ST7789Display::fillRect(int x, int y, int w, int h) {
-  display.fillRect(x*SCALE_X + X_OFFSET, y*SCALE_Y + Y_OFFSET, w*SCALE_X, h*SCALE_Y);
+  const int px = (int)(x * SCALE_X + X_OFFSET);
+  const int py = (int)(y * SCALE_Y + Y_OFFSET);
+  const int pw = (int)(w * SCALE_X);
+  const int ph = (int)(h * SCALE_Y);
+  display.fillRect(px, py, pw, ph);
+#ifdef RAK_WISMESHTAP
+  // Non-B/W colors: queue an RGB overlay so they survive the mono white flush.
+  if (_color != (ColorVal)OLEDDISPLAY_COLOR::BLACK &&
+      _color != (ColorVal)OLEDDISPLAY_COLOR::WHITE &&
+      _rgb_overlay_n < kMaxRgbOverlay && pw > 0 && ph > 0) {
+    _rgb_overlay[_rgb_overlay_n++] = {
+      (uint16_t)px, (uint16_t)py, (uint16_t)pw, (uint16_t)ph, (uint16_t)_color
+    };
+  }
+#endif
 }
 
 void ST7789Display::drawRect(int x, int y, int w, int h) {
@@ -228,9 +266,10 @@ void ST7789Display::drawXbm(int x, int y, const uint8_t* bits, int w, int h) {
   float icon_sx = (SCALE_X < SCALE_Y) ? SCALE_X : SCALE_Y;
   float icon_sy = icon_sx;
 #ifdef RAK_WISMESHTAP
-  // 8x8 status chrome (bolt/mute/lock) must stay small in the title bar.
+  // 8x8 status chrome (globe/BT/mute/lock) must stay small in the title bar.
   // Larger XBMs (power/advert 32x32) keep the panel min-scale.
-  if (w <= 8 && h <= 8) {
+  bool status_chrome = (w <= 8 && h <= 8);
+  if (status_chrome) {
 #ifdef DISPLAY_STATUS_ICON_SCALE
     icon_sx = DISPLAY_STATUS_ICON_SCALE;
     icon_sy = DISPLAY_STATUS_ICON_SCALE;
@@ -242,6 +281,19 @@ void ST7789Display::drawXbm(int x, int y, const uint8_t* bits, int w, int h) {
 #endif
   uint16_t startX = x * SCALE_X + X_OFFSET;
   uint16_t startY = y * SCALE_Y + Y_OFFSET;
+#ifdef RAK_WISMESHTAP
+  // Status icons: share the title-text midline (logical y=2, ArialMT_Plain_16).
+  // Centering in the full 12-row strip sat too low vs "Home"/"Chats"/node name.
+  if (status_chrome) {
+    const float text_top = 2.f * SCALE_Y;
+    const float text_mid = text_top + 8.f;  // half of 16px title font
+    const float icon_h = h * icon_sy;
+    float top = text_mid - icon_h * 0.5f;
+    if (top < 1.f) top = 1.f;  // keep tip on-panel
+    startY = (uint16_t)(top + Y_OFFSET);
+    startX = (uint16_t)(x * SCALE_X + X_OFFSET);
+  }
+#endif
 
   uint16_t widthInBytes = (w + 7) / 8;
 
@@ -273,8 +325,19 @@ uint16_t ST7789Display::getTextWidth(const char* str) {
 }
 
 void ST7789Display::endFrame() {
+#ifdef RAK_WISMESHTAP
+  // Mono text buffer is flushed with a single _RGB. Any last setColor(warning/corp)
+  // would tint the entire page (e.g. amber Pin → all Home text yellow). Force white
+  // for buffered glyphs; RGB overlays (e.g. green charge fill) paint afterwards.
+  display.setRGB(ST77XX_WHITE);
+#endif
   display.display();
 #ifdef RAK_WISMESHTAP
+  for (uint8_t i = 0; i < _rgb_overlay_n; i++) {
+    const RgbOverlay& o = _rgb_overlay[i];
+    display.fillRgbRect(o.x, o.y, o.w, o.h, o.rgb);
+  }
+  _rgb_overlay_n = 0;
   assertBacklightOn();
 #endif
 }

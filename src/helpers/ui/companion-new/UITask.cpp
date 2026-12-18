@@ -33,15 +33,17 @@
   #define PRESS_LABEL "long press"
 #endif
 
-// Short center-action hints (avoid cryptic "toggle: tap").
+// Bottom bordered Aktion control labels (TAP); other boards keep Center: …
 #ifdef RAK_WISMESHTAP
-  #define HINT_TOGGLE   "Mitte: ein/aus"
-  #define HINT_ADVERT   "Mitte: senden"
-  #define HINT_ENABLE   "Mitte: einschalten"
-  #define HINT_OPEN     "Mitte: oeffnen"
-  #define HINT_DISCOVER "Mitte: suchen"
-  #define HINT_HIBERNATE "Mitte: Ruhemodus"
-  #define HINT_AGAIN    "Nochmals Mitte"
+  #define HINT_ADVERT    "Senden"
+  #define HINT_OPEN      "Öffnen"
+  #define HINT_DISCOVER  "Suchen"
+  #define HINT_HIBERNATE "Ruhemodus"
+  #define HINT_AGAIN     "Nochmals"
+  #define HINT_GPS_ON    "GPS Ein"
+  #define HINT_GPS_OFF   "GPS Aus"
+  #define HINT_BT_ON     "Bluetooth Ein"
+  #define HINT_BT_OFF    "Bluetooth Aus"
 #else
   #define HINT_TOGGLE   "Center: on/off"
   #define HINT_ADVERT   "Center: send"
@@ -221,6 +223,39 @@ class HomeScreen : public UIScreen {
   uint32_t discovery_req_time = 0;
 #endif
 
+  // Last drawn Aktion button hit box (logical coords); tapping it = KEY_ENTER.
+  bool _aktion_hit = false;
+  int16_t _aktion_x0 = 0, _aktion_y0 = 0, _aktion_x1 = 0, _aktion_y1 = 0;
+
+  // Outlined Aktion control — always bottom of screen, horizontally centered.
+  void drawAktionButton(DisplayDriver& display, const char* label) {
+    display.setTextSize(1);
+    const int tw = display.getTextWidth(label);
+    const int pad_x = 4;
+    const int pad_y = 2;
+    const int th = 10;  // size-1 row height in logical UI
+    const int bw = tw + pad_x * 2;
+    const int bh = th + pad_y * 2;
+    const int mid_x = display.width() / 2;
+    const int by = display.height() - bh - 1;  // pin to bottom
+    const int y = by + pad_y;                 // text baseline inside rect
+    const int bx = mid_x - bw / 2;
+    display.drawRect(bx, by, bw, bh);
+    display.drawTextCentered(mid_x, y, label);
+    // Inflate slightly for fat-finger; used by handleTap as the activate target.
+    const int inflate = 3;
+    _aktion_x0 = (int16_t)(bx - inflate);
+    _aktion_y0 = (int16_t)(by - inflate);
+    _aktion_x1 = (int16_t)(bx + bw + inflate);
+    _aktion_y1 = (int16_t)(by + bh + inflate);
+    _aktion_hit = true;
+  }
+
+  // Max Y for page body content (stay clear of bottom Aktion button).
+  int aktionContentCeiling(DisplayDriver& display) const {
+    return display.height() - 16;
+  }
+
   void renderBatteryIndicator(DisplayDriver& display, uint16_t batteryMilliVolts) {
     // Convert millivolts to percentage
 #ifndef BATT_MIN_MILLIVOLTS
@@ -236,11 +271,20 @@ class HomeScreen : public UIScreen {
     if (batteryPercentage > 100) batteryPercentage = 100; // Clamp to 100%
 
 #ifdef RAK_WISMESHTAP
-    // Shrunk title chrome so a centered page name fits.
-    const int iconWidth = 9;
-    const int iconHeight = 4;
+    // Match GPS/BT chrome height and title-text midline (y=2, 16px font).
+#ifndef DISPLAY_STATUS_ICON_SCALE
+  #define DISPLAY_STATUS_ICON_SCALE 2.25f
+#endif
+#ifndef DISPLAY_SCALE_Y
+  #define DISPLAY_SCALE_Y 3.75f
+#endif
+    const int iconWidth = 12;
+    const int iconHeight = (int)((8.f * DISPLAY_STATUS_ICON_SCALE) / DISPLAY_SCALE_Y + 0.5f); // ~5
     const int glyphGap = 5;
-    const int iconY = 2;
+    const float text_mid_phys = 2.f * DISPLAY_SCALE_Y + 8.f;
+    const float batt_h_phys = iconHeight * DISPLAY_SCALE_Y;
+    int iconY = (int)((text_mid_phys - batt_h_phys * 0.5f) / DISPLAY_SCALE_Y + 0.5f);
+    if (iconY < 1) iconY = 1;
     int iconX = display.width() - iconWidth - 4;
 #else
     const int iconWidth = 24;
@@ -251,16 +295,44 @@ class HomeScreen : public UIScreen {
 #endif
     display.setColor(UIColor::title_txt);
 
+    bool charging = board.isExternalPowered();
+
 #ifdef RAK_WISMESHTAP
     // Fill first, then outline + cap so borders always stay complete.
-    int fillWidth = (batteryPercentage * (iconWidth - 2)) / 100;
+    // Charging: green animated fill (no bolt — white-on-white was unreadable).
+    const int maxFill = iconWidth - 2;
+    int fillWidth = (batteryPercentage * maxFill) / 100;
     if (fillWidth < 0) fillWidth = 0;
-    if (fillWidth > iconWidth - 2) fillWidth = iconWidth - 2;
+    if (fillWidth > maxFill) fillWidth = maxFill;
+    const int BATT_FULL_PCT = 95;
+    ColorVal fill_color = UIColor::title_txt;
+    if (charging) {
+      fill_color = 0x07E0;  // ST77XX_GREEN — RGB overlay after mono flush
+      if (batteryPercentage >= BATT_FULL_PCT) {
+        fillWidth = maxFill;  // docked + full: solid green
+      } else {
+        // Sweep from true level → full, brief hold, repeat (~1.2s).
+        const uint32_t period = 1200;
+        const uint32_t sweep = 1000;
+        uint32_t t = millis() % period;
+        if (t >= sweep) {
+          fillWidth = maxFill;
+        } else {
+          int span = maxFill - fillWidth;
+          if (span < 1) span = 1;
+          fillWidth = fillWidth + (int)((span * t) / sweep);
+        }
+      }
+    }
     if (fillWidth > 0) {
+      display.setColor(fill_color);
       display.fillRect(iconX + 1, iconY + 1, fillWidth, iconHeight - 2);
+      display.setColor(UIColor::title_txt);
     }
     display.drawRect(iconX, iconY, iconWidth, iconHeight);
-    display.fillRect(iconX + iconWidth, iconY + 1, 1, iconHeight - 2);
+    const int cap_h = (iconHeight >= 4) ? (iconHeight - 2) : 1;
+    const int cap_y = iconY + (iconHeight - cap_h) / 2;
+    display.fillRect(iconX + iconWidth, cap_y, 1, cap_h);
 #else
     // battery outline
     display.drawRect(iconX, iconY, iconWidth, iconHeight);
@@ -271,58 +343,61 @@ class HomeScreen : public UIScreen {
     // fill the battery based on the percentage
     int fillWidth = (batteryPercentage * (iconWidth - 4)) / 100;
     display.fillRect(iconX + 2, iconY + 2, fillWidth, iconHeight - 4);
-#endif
 
-    // while charging, show a bolt (or a plug once full) just left of the battery,
-    // keeping the fill bar itself clean and uninterrupted
-    bool charging = board.isExternalPowered();
+    // while charging, show a bolt (or a plug once full) just left of the battery
     if (charging) {
-      // There's no charge-complete signal on most boards, so "full" is a high
-      // voltage band rather than an exact 100% (a real pack rarely reads 4.2V).
       const int BATT_FULL_PCT = 95;
       const uint8_t* symbol = (batteryPercentage >= BATT_FULL_PCT) ? plug_icon : charging_icon;
       display.setColor(UIColor::title_txt);
       display.drawXbm(iconX - glyphGap, iconY, symbol, 8, 8);
     }
+#endif
 
 #ifdef RAK_WISMESHTAP
-    // Compact status icons left of battery (keep room for centered page title).
-    // GPS = globe; BT = classic rune. Dim (secondary) when off; bright when on;
-    // connected BT uses warning/highlight.
+    // GPS globe / BT rune only while that radio is active (no dimmed off-state).
+    // y=0: ST7789 centers 8x8 chrome in the title strip (avoids tip clipping).
     {
-      const int icon_gap = 9;
-      int ix = iconX - (charging ? glyphGap : 1);
+      // ~8 logical ≈ glyph visual width + small pad (was 12 — too much air before battery).
+      const int icon_gap = 8;
+      int ix = iconX - 1;
 #ifdef BLE_PIN_CODE
-      ix -= icon_gap;
-      if (_task->hasConnection())
-        display.setColor(UIColor::warning_txt);
-      else if (_task->isBluetoothEnabled())
-        display.setColor(UIColor::title_txt);
-      else
-        display.setColor(UIColor::secondary_txt);
-      display.drawXbm(ix, 2, bluetooth_rune, 8, 8);
+      if (_task->isBluetoothEnabled() || _task->hasConnection()) {
+        ix -= icon_gap;
+        display.setColor(_task->hasConnection() ? UIColor::warning_txt : UIColor::title_txt);
+        display.drawXbm(ix, 0, bluetooth_rune, 8, 8);
+      }
 #endif
 #if ENV_INCLUDE_GPS == 1
-      ix -= icon_gap;
-      display.setColor(_task->getGPSState() ? UIColor::title_txt : UIColor::secondary_txt);
-      display.drawXbm(ix, 2, globe_icon, 8, 8);
+      if (_task->getGPSState()) {
+        ix -= icon_gap;
+        display.setColor(UIColor::title_txt);
+        display.drawXbm(ix, 0, globe_icon, 8, 8);
+      }
 #endif
     }
 #endif
 
-    // show muted icon if buzzer is muted (shifted further left when the charging
-    // icon already occupies the slot immediately left of the battery)
+    // show muted icon if buzzer is muted (shifted further left when a separate
+    // charging glyph occupies the slot immediately left of the battery)
 #ifdef PIN_BUZZER
     if (_task->isBuzzerQuiet()) {
       display.setColor(UIColor::warning_txt);
+#ifdef RAK_WISMESHTAP
+      display.drawXbm(iconX - glyphGap, iconY, muted_icon, 8, 8);
+#else
       display.drawXbm(iconX - (charging ? glyphGap * 2 : glyphGap), iconY, muted_icon, 8, 8);
+#endif
     }
 #endif
 
 #if UI_HAS_JOYSTICK
     // show lock icon left of the other icons when buttons are locked
     if (_task->isLocked()) {
+#ifdef RAK_WISMESHTAP
+      int x = iconX - glyphGap;
+#else
       int x = iconX - (charging ? glyphGap * 2 : glyphGap);
+#endif
   #ifdef PIN_BUZZER
       if (_task->isBuzzerQuiet()) x -= glyphGap;
   #endif
@@ -381,7 +456,7 @@ public:
 #endif
       case HomePage::RADIO: return "Radio";
 #ifdef BLE_PIN_CODE
-      case HomePage::BLUETOOTH: return "BT";
+      case HomePage::BLUETOOTH: return "Bluetooth";
 #endif
       case HomePage::ADVERT: return "Advert";
 #if ENV_INCLUDE_GPS == 1
@@ -456,6 +531,7 @@ public:
   }
 
   int render(DisplayDriver& display) override {
+    _aktion_hit = false;  // redraw will re-register if this page has an Aktion button
     display.setColor(UIColor::title_bkg);
     display.fillRect(0, 0, display.width(), 12);
     char tmp[80];
@@ -463,7 +539,7 @@ public:
     display.setColor(UIColor::title_txt);
 
 #ifdef RAK_WISMESHTAP
-    // Title bar: truncated node name | centered page name | G/B + battery.
+    // Title bar: left label | centered page name | G/B + battery.
     // Draw right chrome first so we know how much left room remains.
     renderBatteryIndicator(display, _task->getBattMilliVolts());
 
@@ -471,13 +547,22 @@ public:
     display.setColor(UIColor::title_txt);
     display.drawTextCentered(display.width() / 2, 2, page_name);
 
-    char filtered_name[sizeof(_node_prefs->node_name)];
-    display.translateUTF8ToBlocks(filtered_name, _node_prefs->node_name, sizeof(filtered_name));
-    // Keep left name from colliding with centered page title.
+    // Keep left label from colliding with centered page title.
     int page_w = display.getTextWidth(page_name);
     int max_left = display.width() / 2 - page_w / 2 - 3;
     if (max_left < 8) max_left = 8;
-    display.drawTextEllipsized(0, 2, max_left, filtered_name);
+#if UI_HAS_TOUCH
+    if (_page == HomePage::CHATS) {
+      char back_lbl[16];
+      display.translateUTF8ToBlocks(back_lbl, "Zurück", sizeof(back_lbl));
+      display.drawTextEllipsized(0, 2, max_left, back_lbl);
+    } else
+#endif
+    {
+      char filtered_name[sizeof(_node_prefs->node_name)];
+      display.translateUTF8ToBlocks(filtered_name, _node_prefs->node_name, sizeof(filtered_name));
+      display.drawTextEllipsized(0, 2, max_left, filtered_name);
+    }
 #else
     // node name
     char filtered_name[sizeof(_node_prefs->node_name)];
@@ -489,13 +574,18 @@ public:
     renderBatteryIndicator(display, _task->getBattMilliVolts());
 #endif
 
-    // curr page indicator dots
+    // curr page indicator dots — below the status strip with a clear gap so they
+    // do not crowd title text / GPS-BT-battery chrome.
     if (UIColor::title_bkg == UIColor::window_bkg) {
       display.setColor(UIColor::title_txt);
     } else {
       display.setColor(UIColor::title_bkg);
     }
-    int y = 14;
+#ifdef RAK_WISMESHTAP
+    int y = 14;  // under 0..12 title bar (was 9 — too tight under text/icons)
+#else
+    int y = 14;  // just under title bar on compact OLED layouts
+#endif
     int x = display.width() / 2 - 5 * (HomePage::Count-1);
     for (uint8_t i = 0; i < HomePage::Count; i++, x += 10) {
       if (i == _page) {
@@ -549,11 +639,20 @@ public:
         #endif
 
         if (_task->hasConnection()) {
+#ifdef RAK_WISMESHTAP
+          // Buffered text shares one flush color on ST7789; keep body white (see endFrame).
+          display.setColor(UIColor::primary_txt);
+#else
           display.setColor(UIColor::warning_txt);
+#endif
           display.setTextSize(1);
           display.drawTextCentered(display.width() / 2, 51, "< Connected >");
         } else if (_task->getBLEPin() != 0) { // BT pin
+#ifdef RAK_WISMESHTAP
+          display.setColor(UIColor::primary_txt);
+#else
           display.setColor(UIColor::warning_txt);
+#endif
           display.setTextSize(1);
           snprintf(tmp, sizeof(tmp), "Pin:%lu", (unsigned long)_task->getBLEPin());
           display.drawTextCentered(display.width() / 2, 51, tmp);
@@ -584,14 +683,22 @@ public:
           display.drawTextCentered(display.width() / 2, 32, tmp);
         #endif
         if (_task->hasConnection()) {
+#ifdef RAK_WISMESHTAP
+          display.setColor(UIColor::primary_txt);
+#else
           display.setColor(UIColor::warning_txt);
+#endif
           display.setTextSize(1);
           if (_node_prefs->ui_show_clock)
             display.drawTextCentered(display.width() / 2, 110, "< Connected >");
           else
             display.drawTextCentered(display.width() / 2, 43, "< Connected >");
         } else if (_task->getBLEPin() != 0) { // BT pin
+#ifdef RAK_WISMESHTAP
+          display.setColor(UIColor::primary_txt);
+#else
           display.setColor(UIColor::warning_txt);
+#endif
           sprintf(tmp, "Pin:%lu", (unsigned long)_task->getBLEPin());
           if (_node_prefs->ui_show_clock) {
             display.setTextSize(1);
@@ -632,15 +739,13 @@ public:
       }
 #if UI_HAS_TOUCH
     } else if (_page == HomePage::CHATS) {
-      display.setColor(UIColor::corp_blue);
-      display.setTextSize(2);
-      display.drawTextCentered(display.width() / 2, 22, "CHATS");
+      // Page name already in status bar — body is unread count + Aktion only.
       display.setTextSize(1);
       display.setColor(UIColor::primary_txt);
       sprintf(tmp, "unread:%d", _task->getMsgCount());
-      display.drawTextCentered(display.width() / 2, 42, tmp);
-      display.setColor(UIColor::secondary_txt);
-      display.drawTextCentered(display.width() / 2, 54, HINT_OPEN);
+      display.drawTextCentered(display.width() / 2, 28, tmp);
+      display.setColor(UIColor::title_txt);
+      drawAktionButton(display, HINT_OPEN);
 #endif
     } else if (_page == HomePage::RADIO) {
       display.setColor(UIColor::primary_txt);
@@ -663,18 +768,32 @@ public:
       display.print(tmp);
 #ifdef BLE_PIN_CODE
     } else if (_page == HomePage::BLUETOOTH) {
-      // Large center icon = toggle control (tap icon / center); no text hint.
+#ifdef RAK_WISMESHTAP
+      // No center toggle icon — bottom Aktion button is the control.
+      const bool bt_on = _task->isBluetoothEnabled();
+      display.setTextSize(1);
+      display.setColor(UIColor::secondary_txt);
+      display.drawTextCentered(display.width() / 2, 28, bt_on ? "Bluetooth: AN" : "Bluetooth: AUS");
+      display.setColor(UIColor::title_txt);
+      drawAktionButton(display, bt_on ? HINT_BT_OFF : HINT_BT_ON);
+#else
       display.setColor(UIColor::corp_blue);
       display.drawXbm((display.width() - 32) / 2, 14,
           _task->isBluetoothEnabled() ? bluetooth_on : bluetooth_off,
           32, 32);
 #endif
+#endif
     } else if (_page == HomePage::ADVERT) {
+#ifdef RAK_WISMESHTAP
+      // Title already in status bar; Aktion sends flood advert.
+      display.setColor(UIColor::title_txt);
+      drawAktionButton(display, HINT_ADVERT);
+#else
       display.setColor(UIColor::corp_blue);
       display.drawXbm((display.width() - 32) / 2, 14, advert_icon, 32, 32);
+#endif
 #if ENV_INCLUDE_GPS == 1
     } else if (_page == HomePage::GPS) {
-      // Same pattern as BT/Advert: large center toggle icon, status BELOW.
       LocationProvider* nmea = sensors.getLocationProvider();
       char buf[50];
       bool gps_state = _task->getGPSState();
@@ -698,63 +817,79 @@ public:
         }
       }
 
-      display.setColor(gps_state ? UIColor::corp_blue : UIColor::secondary_txt);
-      display.drawXbm((display.width() - 32) / 2, 14,
-          gps_state ? gps_on : gps_off, 32, 32);
-
-      // Status rows under the icon (icon occupies ~y14–46).
-      int y = 47;
+#ifdef RAK_WISMESHTAP
+      // No center toggle icon — status rows + bottom GPS Ein/Aus button.
+      int y = 18;
       display.setTextSize(1);
       if (nmea == NULL) {
         display.setColor(UIColor::secondary_txt);
-#ifdef RAK_WISMESHTAP
         display.drawTextCentered(display.width() / 2, y, "GPS nicht erreichbar");
-#else
-        display.drawTextCentered(display.width() / 2, y, "Can't access GPS");
-#endif
       } else if (!gps_state) {
-        // Icon shows off — no cryptic enable hint.
         display.setColor(UIColor::secondary_txt);
-#ifdef RAK_WISMESHTAP
-        display.drawTextCentered(display.width() / 2, y, "AUS");
-#else
-        display.drawTextCentered(display.width() / 2, y, "OFF");
-#endif
+        display.drawTextCentered(display.width() / 2, 28, "GPS: AUS");
       } else {
         display.setColor(UIColor::secondary_txt);
-#ifdef RAK_WISMESHTAP
         display.drawTextLeftAlign(0, y, "Satelliten");
-#else
-        display.drawTextLeftAlign(0, y, "Sats");
-#endif
         display.setColor(UIColor::primary_txt);
         sprintf(buf, "%d", nmea->satellitesCount());
         display.drawTextRightAlign(display.width() - 1, y, buf);
         y += 9;
         display.setColor(UIColor::secondary_txt);
-#ifdef RAK_WISMESHTAP
         display.drawTextLeftAlign(0, y, "Alter");
-#else
-        display.drawTextLeftAlign(0, y, "Age");
-#endif
         display.setColor(UIColor::primary_txt);
-        // age_buf may already be "Alter Xs" on TAP — show value only then
-#ifdef RAK_WISMESHTAP
         if (strncmp(age_buf, "Alter ", 6) == 0)
           display.drawTextRightAlign(display.width() - 1, y, age_buf + 6);
         else
           display.drawTextRightAlign(display.width() - 1, y, age_buf);
-#else
-        display.drawTextRightAlign(display.width() - 1, y, age_buf);
-#endif
         if (hasFix) {
           y += 9;
           display.setColor(UIColor::secondary_txt);
-#ifdef RAK_WISMESHTAP
           display.drawTextLeftAlign(0, y, "Position");
+          display.setColor(UIColor::primary_txt);
+          sprintf(buf, "%.4f %.4f",
+              nmea->getLatitude() / 1000000., nmea->getLongitude() / 1000000.);
+          display.drawTextRightAlign(display.width() - 1, y, buf);
+          y += 9;
+          if (y + 9 < aktionContentCeiling(display)) {
+            display.setColor(UIColor::secondary_txt);
+            display.drawTextLeftAlign(0, y, "Hoehe");
+            display.setColor(UIColor::primary_txt);
+            sprintf(buf, "%.1fm", nmea->getAltitude() / 1000.);
+            display.drawTextRightAlign(display.width() - 1, y, buf);
+          }
+        }
+      }
+      display.setColor(UIColor::title_txt);
+      drawAktionButton(display, gps_state ? HINT_GPS_OFF : HINT_GPS_ON);
+      return gps_state ? 2000 : 5000;
 #else
+      display.setColor(gps_state ? UIColor::corp_blue : UIColor::secondary_txt);
+      display.drawXbm((display.width() - 32) / 2, 14,
+          gps_state ? gps_on : gps_off, 32, 32);
+
+      int y = 47;
+      display.setTextSize(1);
+      if (nmea == NULL) {
+        display.setColor(UIColor::secondary_txt);
+        display.drawTextCentered(display.width() / 2, y, "Can't access GPS");
+      } else if (!gps_state) {
+        display.setColor(UIColor::secondary_txt);
+        display.drawTextCentered(display.width() / 2, y, "OFF");
+      } else {
+        display.setColor(UIColor::secondary_txt);
+        display.drawTextLeftAlign(0, y, "Sats");
+        display.setColor(UIColor::primary_txt);
+        sprintf(buf, "%d", nmea->satellitesCount());
+        display.drawTextRightAlign(display.width() - 1, y, buf);
+        y += 9;
+        display.setColor(UIColor::secondary_txt);
+        display.drawTextLeftAlign(0, y, "Age");
+        display.setColor(UIColor::primary_txt);
+        display.drawTextRightAlign(display.width() - 1, y, age_buf);
+        if (hasFix) {
+          y += 9;
+          display.setColor(UIColor::secondary_txt);
           display.drawTextLeftAlign(0, y, "Pos");
-#endif
           display.setColor(UIColor::primary_txt);
           sprintf(buf, "%.4f %.4f",
               nmea->getLatitude() / 1000000., nmea->getLongitude() / 1000000.);
@@ -762,11 +897,7 @@ public:
           y += 9;
           if (y <= 58) {
             display.setColor(UIColor::secondary_txt);
-#ifdef RAK_WISMESHTAP
-            display.drawTextLeftAlign(0, y, "Hoehe");
-#else
             display.drawTextLeftAlign(0, y, "Alt");
-#endif
             display.setColor(UIColor::primary_txt);
             sprintf(buf, "%.1fm", nmea->getAltitude() / 1000.);
             display.drawTextRightAlign(display.width() - 1, y, buf);
@@ -774,6 +905,7 @@ public:
         }
         return 2000;
       }
+#endif
 #endif
 #if UI_SENSORS_PAGE == 1
     } else if (_page == HomePage::SENSORS) {
@@ -883,9 +1015,17 @@ public:
       }
       if (millis() < discovery_req_time + 5000) {
         return 1000; // more frequent updates just after req
-      } else if (count < DISCOVERED_NODES_TABLE_SIZE -1) { // show only 5 sec after last disc
-        y = 10 + 11 * DISCOVERED_NODES_TABLE_SIZE;
-        display.drawTextCentered(display.width() / 2, y, HINT_DISCOVER);
+      } else {
+#ifdef RAK_WISMESHTAP
+        display.setColor(UIColor::title_txt);
+        drawAktionButton(display, HINT_DISCOVER);
+#else
+        if (count < DISCOVERED_NODES_TABLE_SIZE - 1) {
+          y = 10 + 11 * DISCOVERED_NODES_TABLE_SIZE;
+          display.setColor(UIColor::secondary_txt);
+          display.drawTextCentered(display.width() / 2, y, HINT_DISCOVER);
+        }
+#endif
       }
 #endif
 #ifndef UI_NO_HIBERNATE
@@ -895,20 +1035,54 @@ public:
       if (_shutdown_init) {
         display.setColor(UIColor::warning_txt);
         display.drawTextCentered(display.width() / 2, 34, "hibernating...");
+#ifdef RAK_WISMESHTAP
+      } else if (_shutdown_armed) {
+        // Center power icon between page-dots and bottom Aktion button.
+        // 32px XBM uses isotropic min-scale (2.5) vs layout Y (3.75) → ~21 logical tall.
+        const int icon_sz = 32;
+        const int band_top = 18;  // clear of dots at y=14
+        const int band_bot = aktionContentCeiling(display);
+        const int vis_h = (icon_sz * 2) / 3;
+        int y_icon = band_top + (band_bot - band_top - vis_h) / 2;
+        if (y_icon < band_top) y_icon = band_top;
+        display.setColor(UIColor::warning_txt);
+        display.drawXbm((display.width() - icon_sz) / 2, y_icon, power_icon, icon_sz, icon_sz);
+        display.drawTextCentered(display.width() / 2, band_bot - 2, "CONFIRM?");
+        display.setColor(UIColor::title_txt);
+        drawAktionButton(display, HINT_AGAIN);
+        return 500;
+      } else {
+        // Title already in status bar ("Hibernate"); icon vertically centered in body.
+        const int icon_sz = 32;
+        const int band_top = 18;  // clear of dots at y=14
+        const int band_bot = aktionContentCeiling(display);
+        const int vis_h = (icon_sz * 2) / 3;
+        int y_icon = band_top + (band_bot - band_top - vis_h) / 2;
+        if (y_icon < band_top) y_icon = band_top;
+        display.setColor(UIColor::corp_blue);
+        display.drawXbm((display.width() - icon_sz) / 2, y_icon, power_icon, icon_sz, icon_sz);
+        display.setColor(UIColor::title_txt);
+        drawAktionButton(display, HINT_HIBERNATE);
+#else
       } else if (_shutdown_armed) {
         display.setColor(UIColor::warning_txt);
         display.drawXbm((display.width() - 32) / 2, 14, power_icon, 32, 32);
         display.drawTextCentered(display.width() / 2, 48, "CONFIRM?");
         display.setColor(UIColor::secondary_txt);
         display.drawTextCentered(display.width() / 2, 58, HINT_AGAIN);
-        return 500; // refresh while armed
+        return 500;
       } else {
         display.setColor(UIColor::secondary_txt);
         display.drawXbm((display.width() - 32) / 2, 18, power_icon, 32, 32);
         display.drawTextCentered(display.width() / 2, 64 - 11, HINT_HIBERNATE);
+#endif
       }
 #endif
     }
+#ifdef RAK_WISMESHTAP
+    // Keep charge-fill animation smooth while docked.
+    if (board.isExternalPowered()) return 200;
+#endif
     return 5000;   // next render after 5000 ms
   }
 
@@ -1031,21 +1205,48 @@ public:
     }
 
     // L/R always leave any page (including Hibernate) — never gate behind confirm.
-    if (ly >= 12 && ly <= 58) {
+    // Skip L/R steal when the tap is on the Aktion button (often near bottom center).
+    const bool on_aktion = _aktion_hit && lx >= _aktion_x0 && lx <= _aktion_x1
+        && ly >= _aktion_y0 && ly <= _aktion_y1;
+    if (!on_aktion && ly >= 12 && ly <= 58) {
       if (lx < 36) return handleInput(KEY_PREV);
       if (lx > 92) return handleInput(KEY_NEXT);
     }
 
+    // Bordered Aktion control is the page-action tap target (same as KEY_ENTER).
+    if (on_aktion && long_enough)
+      return handleInput(KEY_ENTER);
+
+#ifdef RAK_WISMESHTAP
+    // TAP: no center-icon activate — only Aktion button (plus Home MSG strip below).
+#ifndef UI_NO_HIBERNATE
+    if (_page == HomePage::SHUTDOWN)
+      return false;
+#endif
+#if ENV_INCLUDE_GPS == 1
+    if (_page == HomePage::GPS) return false;
+#endif
+#ifdef BLE_PIN_CODE
+    if (_page == HomePage::BLUETOOTH) return false;
+#endif
+    if (_page == HomePage::ADVERT) return false;
+#if UI_HAS_TOUCH
+    if (_page == HomePage::CHATS) return false;
+#endif
+#if UI_DISCOVER_SCREEN
+    if (_page == HomePage::DISCOVERY) return false;
+#endif
+#endif
+
 #ifndef UI_NO_HIBERNATE
     if (_page == HomePage::SHUTDOWN) {
-      // Center only: long hold + existing 2-tap confirm. Dead zones ignored.
       if (lx >= 52 && lx <= 76 && ly >= 16 && ly <= 52 && long_enough)
         return handleInput(KEY_ENTER);
       return false;
     }
 #endif
     if (ly >= 12 && ly <= 58) {
-      // Icon pages (BT / Advert / GPS): wider hit box over the 32×32 center icon.
+#ifndef RAK_WISMESHTAP
       bool icon_page = false;
 #ifdef BLE_PIN_CODE
       if (_page == HomePage::BLUETOOTH) icon_page = true;
@@ -1059,6 +1260,11 @@ public:
       const int yhi = icon_page ? 50 : 58;
       if (lx >= clo && lx <= chi && ly <= yhi && long_enough)
         return handleInput(KEY_ENTER);
+#else
+      // Home / Recent / Radio: keep narrow center activate (e.g. open chats).
+      if (lx >= 52 && lx <= 76 && ly <= 50 && long_enough)
+        return handleInput(KEY_ENTER);
+#endif
     }
     return false; // dead zone / too-short center — ignore
   }
@@ -1668,7 +1874,15 @@ void UITask::loop() {
         _next_refresh = 0;
       }
       _auto_off = millis() + _node_prefs->ui_auto_off_delay * 1000;
-      if (curr && curr->handleTap(lx, ly)) {
+      // Vertical swipe → scroll chats list/thread only (never page nav).
+      int8_t scroll = tap_touch.consumeScrollDir();
+      if (scroll != 0) {
+        const bool chat_scroll =
+            (curr == chats_list || curr == chat_thread);
+        if (chat_scroll && curr->handleInput(scroll < 0 ? KEY_UP : KEY_DOWN)) {
+          _next_refresh = 0;
+        }
+      } else if (curr && curr->handleTap(lx, ly)) {
         _next_refresh = 0;
       }
     }
@@ -1887,6 +2101,25 @@ void UITask::toggleGPS() {
           _node_prefs->getGpsPrefs()->setGpsEnabled(*_sensors, true);
           notify(UIEventType::ack);
         }
+#ifdef RAK_WISMESHTAP
+        // Hardening: GPS soft-off must never drop 3V3_S (TFT + FT6336 share WB_IO2).
+        // Re-assert rail + backlight after every toggle so a bad power path cannot hard-lock.
+#ifdef PIN_3V3_EN
+        pinMode(PIN_3V3_EN, OUTPUT);
+        digitalWrite(PIN_3V3_EN, HIGH);
+#endif
+#if PIN_TFT_LEDA_CTL != -1
+        pinMode(PIN_TFT_LEDA_CTL, OUTPUT);
+#ifdef PIN_TFT_LEDA_CTL_ACTIVE
+        digitalWrite(PIN_TFT_LEDA_CTL, PIN_TFT_LEDA_CTL_ACTIVE);
+#else
+        digitalWrite(PIN_TFT_LEDA_CTL, HIGH);
+#endif
+#endif
+        if (_display != NULL) {
+          _display->turnOn();
+        }
+#endif
         the_mesh->savePrefs();
         showAlert(_node_prefs->getGpsPrefs()->isGpsEnabled() ? "GPS: Enabled" : "GPS: Disabled", 800);
         _next_refresh = 0;

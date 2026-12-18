@@ -31,13 +31,17 @@
 #ifndef FT6336_MAX_MOVE
   #define FT6336_MAX_MOVE 14
 #endif
-// Vertical-dominant: NOT page nav. TODO: later map to content scroll (chats/lists).
+// Vertical-dominant: not page nav; used to arm vertical content-scroll gestures.
 #ifndef FT6336_VERT_CANCEL
   #define FT6336_VERT_CANCEL 10
 #endif
 // Horizontal swipe → page prev/next (physical landscape px).
 #ifndef FT6336_SWIPE_MIN
   #define FT6336_SWIPE_MIN 36
+#endif
+// Vertical swipe → content scroll (chats list/thread). Same travel as horiz page swipe.
+#ifndef FT6336_VERT_SCROLL_MIN
+  #define FT6336_VERT_SCROLL_MIN FT6336_SWIPE_MIN
 #endif
 // Logical L/R strips (match HomeScreen); content band only (not title).
 #ifndef FT6336_LR_LEFT_MAX
@@ -259,11 +263,27 @@ bool FT6336Touch::pollPhysical(int16_t& x, int16_t& y) {
     uint16_t move = vert > horiz ? vert : horiz;
     if (move > _max_move) _max_move = move;
 
-    // Vertical-dominant: not page nav.
-    // TODO(tap-scroll): map vertical swipe to content scroll in chats/lists (not pages).
+    // Vertical-dominant: arm cancel so L/R page strips / horiz swipe stay off.
     if (_max_vert >= FT6336_VERT_CANCEL && _max_vert >= _max_horiz) {
       _cancel = true;
-      return false;
+    }
+
+    // Vertical swipe → content scroll once (UI maps to KEY_UP/DOWN on chats only).
+    if (!_emitted && _max_vert >= FT6336_VERT_SCROLL_MIN && _max_vert > _max_horiz) {
+      int16_t x0, y0, x1, y1;
+      toLandscape(_down_rx, _down_ry, x0, y0);
+      toLandscape(_last_rx, _last_ry, x1, y1);
+      (void)x0;
+      (void)x1;
+      // Finger down (y↑) → scroll toward previous/older; finger up → next/newer.
+      _last_scroll_dir = (y1 > y0) ? (int8_t)-1 : (int8_t)1;
+      x = (int16_t)(64 * DISPLAY_SCALE_X);
+      y = (int16_t)(28 * DISPLAY_SCALE_Y);
+      _last_hold_ms = 0;
+      _last_emit_ms = now;
+      _emitted = true;
+      _cancel = true;
+      return true;
     }
 
     // Horizontal swipe → page flip once (finger-left = next, finger-right = prev).
@@ -305,9 +325,9 @@ bool FT6336Touch::pollPhysical(int16_t& x, int16_t& y) {
   _cancel = false;
   _emitted = false;
 
-  // L/R down or horiz swipe already fired — swallow release.
+  // L/R down, horiz page swipe, or vert content-scroll already fired — swallow release.
   if (already) return false;
-  // Vertical swipe: not page nav (TODO: content scroll in chats/lists).
+  // Vertical-dominant without reaching scroll threshold: ignore (protect center activate).
   if (cancel) return false;
   if (max_vert >= FT6336_VERT_CANCEL && max_vert >= max_horiz) return false;
   // Messy brush without a clear horiz swipe — ignore (protect center activate).

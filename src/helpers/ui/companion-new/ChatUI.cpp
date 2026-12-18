@@ -21,8 +21,12 @@ int ChatsListScreen::render(DisplayDriver& display) {
   display.fillRect(0, 0, display.width(), 12);
   display.setColor(UIColor::title_txt);
   display.setTextSize(1);
+  // Left = Zurück (back), center = Chats, right = count
+  char back_lbl[16];
+  display.translateUTF8ToBlocks(back_lbl, "Zurück", sizeof(back_lbl));
   display.setCursor(0, 2);
-  display.print("Chats");
+  display.print(back_lbl);
+  display.drawTextCentered(display.width() / 2, 2, "Chats");
   char tmp[16];
   snprintf(tmp, sizeof(tmp), "%d", n);
   display.setCursor(display.width() - display.getTextWidth(tmp) - 2, 2);
@@ -67,8 +71,6 @@ int ChatsListScreen::render(DisplayDriver& display) {
     display.drawTextEllipsized(0, y, display.width() - 1, filtered);
   }
 
-  display.setColor(UIColor::secondary_txt);
-  display.drawTextCentered(display.width() / 2, 62, "tap=open  < back");
   return 500;
 }
 
@@ -99,7 +101,7 @@ bool ChatsListScreen::handleInput(char c) {
 
 bool ChatsListScreen::handleTap(int16_t lx, int16_t ly) {
   if (ly < 12) {
-    // Title bar → home
+    // Zurück / title bar → home
     _task->gotoHomeScreen();
     return true;
   }
@@ -194,7 +196,7 @@ int ChatThreadScreen::render(DisplayDriver& display) {
 
   display.setColor(UIColor::secondary_txt);
   if (n > visible) {
-    display.drawTextCentered(display.width() / 2, 58, "L/R scroll");
+    display.drawTextCentered(display.width() / 2, 58, "swipe scroll");
   }
   return 600;
 }
