@@ -20,6 +20,8 @@ protected:
 public:
   virtual int render(DisplayDriver& display) =0;   // return value is number of millis until next render
   virtual bool handleInput(char c) { return false; }
+  // Optional touch path (logical display coords). Default ignores taps.
+  virtual bool handleTap(int16_t x, int16_t y) { (void)x; (void)y; return false; }
   virtual void poll() { }
 };
 

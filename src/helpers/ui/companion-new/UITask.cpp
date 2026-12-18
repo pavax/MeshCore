@@ -25,10 +25,38 @@
   #define UI_RECENT_LIST_SIZE 4
 #endif
 
-#if UI_HAS_JOYSTICK || UI_HAS_ROTARY_INPUT
+#if UI_HAS_TOUCH
+  #define PRESS_LABEL "tap"
+#elif UI_HAS_JOYSTICK || UI_HAS_ROTARY_INPUT
   #define PRESS_LABEL "press Enter"
 #else
   #define PRESS_LABEL "long press"
+#endif
+
+// Short center-action hints (avoid cryptic "toggle: tap").
+#ifdef RAK_WISMESHTAP
+  #define HINT_TOGGLE   "Mitte: ein/aus"
+  #define HINT_ADVERT   "Mitte: senden"
+  #define HINT_ENABLE   "Mitte: einschalten"
+  #define HINT_OPEN     "Mitte: oeffnen"
+  #define HINT_DISCOVER "Mitte: suchen"
+  #define HINT_HIBERNATE "Mitte: Ruhemodus"
+  #define HINT_AGAIN    "Nochmals Mitte"
+#else
+  #define HINT_TOGGLE   "Center: on/off"
+  #define HINT_ADVERT   "Center: send"
+  #define HINT_ENABLE   "Center: enable"
+  #define HINT_OPEN     "Center: open"
+  #define HINT_DISCOVER "Center: discover"
+  #define HINT_HIBERNATE "Center: hibernate"
+  #define HINT_AGAIN    "Center again"
+#endif
+
+#if UI_HAS_TOUCH
+  #include <helpers/ui/FT6336Touch.h>
+  #include "VirtualKeyboard.h"
+  #include "ChatUI.h"
+  static FT6336Touch tap_touch;
 #endif
 
 // Copied from simple_repeater
@@ -42,6 +70,9 @@ class SplashScreen : public UIScreen {
   unsigned long dismiss_after;
   char _version_info[12];
   const char* _build_date;
+#ifdef RAK_WISMESHTAP
+  char _compile_stamp[28];
+#endif
 
 public:
   SplashScreen(UITask* task, const char* ver, const char* build_date) : _task(task) {
@@ -55,6 +86,10 @@ public:
     _version_info[len] = 0;
 
     _build_date = build_date;
+#ifdef RAK_WISMESHTAP
+    // Actual compile time of this binary (not the static FIRMWARE_BUILD_DATE string).
+    snprintf(_compile_stamp, sizeof(_compile_stamp), "%s %s", __DATE__, __TIME__);
+#endif
 
     dismiss_after = millis() + BOOT_SCREEN_MILLIS;
   }
@@ -80,7 +115,11 @@ public:
 
     display.setColor(UIColor::secondary_txt);
     display.setTextSize(1);
+#ifdef RAK_WISMESHTAP
+    display.drawTextCentered(display.width()/2, 48, _compile_stamp);
+#else
     display.drawTextCentered(display.width()/2, 48, _build_date);
+#endif
 
     return 1000;
   }
@@ -90,6 +129,14 @@ public:
       _task->gotoHomeScreen();
     }
   }
+
+#if UI_HAS_TOUCH
+  bool handleTap(int16_t lx, int16_t ly) override {
+    (void)lx; (void)ly;
+    _task->gotoHomeScreen();
+    return true;
+  }
+#endif
 };
 
 #if ENV_INCLUDE_GPS == 1
@@ -114,6 +161,15 @@ static void formatFixAge(char* buf, size_t size, uint32_t seconds) {
     snprintf(buf, size, "%luh", (unsigned long)(seconds / 3600));
   }
 }
+
+#ifdef RAK_WISMESHTAP
+// "Alter 45s" / "Alter 12m" — readable on the GPS status row.
+static void formatFixAgeLabel(char* buf, size_t size, uint32_t seconds) {
+  char age[12];
+  formatFixAge(age, sizeof(age), seconds);
+  snprintf(buf, size, "Alter %s", age);
+}
+#endif
 #endif
 
 struct AdvertPath {
@@ -125,6 +181,9 @@ class HomeScreen : public UIScreen {
   enum HomePage {
     FIRST,
     RECENT,
+#if UI_HAS_TOUCH
+    CHATS,
+#endif
     RADIO,
 #ifdef BLE_PIN_CODE
     BLUETOOTH,
@@ -151,6 +210,8 @@ class HomeScreen : public UIScreen {
   NodePrefs* _node_prefs;
   uint8_t _page;
   bool _shutdown_init;
+  bool _shutdown_armed;          // first confirm tap received; need second
+  uint32_t _shutdown_armed_ms;   // when armed (auto-cancel after timeout)
   int recent_next_idx;
   AdvertPath recent[UI_RECENT_LIST_SIZE];
 #if UI_DISCOVER_SCREEN
@@ -174,13 +235,33 @@ class HomeScreen : public UIScreen {
     if (batteryPercentage < 0) batteryPercentage = 0; // Clamp to 0%
     if (batteryPercentage > 100) batteryPercentage = 100; // Clamp to 100%
 
-    // battery icon
-    int iconWidth = 24;
-    int iconHeight = 10;
-    int iconX = display.width() - iconWidth - 5; // Position the icon near the top-right corner
-    int iconY = 0;
+#ifdef RAK_WISMESHTAP
+    // Shrunk title chrome so a centered page name fits.
+    const int iconWidth = 9;
+    const int iconHeight = 4;
+    const int glyphGap = 5;
+    const int iconY = 2;
+    int iconX = display.width() - iconWidth - 4;
+#else
+    const int iconWidth = 24;
+    const int iconHeight = 10;
+    const int glyphGap = 9;
+    const int iconY = 0;
+    int iconX = display.width() - iconWidth - 5;
+#endif
     display.setColor(UIColor::title_txt);
 
+#ifdef RAK_WISMESHTAP
+    // Fill first, then outline + cap so borders always stay complete.
+    int fillWidth = (batteryPercentage * (iconWidth - 2)) / 100;
+    if (fillWidth < 0) fillWidth = 0;
+    if (fillWidth > iconWidth - 2) fillWidth = iconWidth - 2;
+    if (fillWidth > 0) {
+      display.fillRect(iconX + 1, iconY + 1, fillWidth, iconHeight - 2);
+    }
+    display.drawRect(iconX, iconY, iconWidth, iconHeight);
+    display.fillRect(iconX + iconWidth, iconY + 1, 1, iconHeight - 2);
+#else
     // battery outline
     display.drawRect(iconX, iconY, iconWidth, iconHeight);
 
@@ -190,6 +271,7 @@ class HomeScreen : public UIScreen {
     // fill the battery based on the percentage
     int fillWidth = (batteryPercentage * (iconWidth - 4)) / 100;
     display.fillRect(iconX + 2, iconY + 2, fillWidth, iconHeight - 4);
+#endif
 
     // while charging, show a bolt (or a plug once full) just left of the battery,
     // keeping the fill bar itself clean and uninterrupted
@@ -200,27 +282,52 @@ class HomeScreen : public UIScreen {
       const int BATT_FULL_PCT = 95;
       const uint8_t* symbol = (batteryPercentage >= BATT_FULL_PCT) ? plug_icon : charging_icon;
       display.setColor(UIColor::title_txt);
-      display.drawXbm(iconX - 9, iconY + 1, symbol, 8, 8);
+      display.drawXbm(iconX - glyphGap, iconY, symbol, 8, 8);
     }
+
+#ifdef RAK_WISMESHTAP
+    // Compact status icons left of battery (keep room for centered page title).
+    // GPS = globe; BT = classic rune. Dim (secondary) when off; bright when on;
+    // connected BT uses warning/highlight.
+    {
+      const int icon_gap = 9;
+      int ix = iconX - (charging ? glyphGap : 1);
+#ifdef BLE_PIN_CODE
+      ix -= icon_gap;
+      if (_task->hasConnection())
+        display.setColor(UIColor::warning_txt);
+      else if (_task->isBluetoothEnabled())
+        display.setColor(UIColor::title_txt);
+      else
+        display.setColor(UIColor::secondary_txt);
+      display.drawXbm(ix, 2, bluetooth_rune, 8, 8);
+#endif
+#if ENV_INCLUDE_GPS == 1
+      ix -= icon_gap;
+      display.setColor(_task->getGPSState() ? UIColor::title_txt : UIColor::secondary_txt);
+      display.drawXbm(ix, 2, globe_icon, 8, 8);
+#endif
+    }
+#endif
 
     // show muted icon if buzzer is muted (shifted further left when the charging
     // icon already occupies the slot immediately left of the battery)
 #ifdef PIN_BUZZER
     if (_task->isBuzzerQuiet()) {
       display.setColor(UIColor::warning_txt);
-      display.drawXbm(iconX - (charging ? 18 : 9), iconY + 1, muted_icon, 8, 8);
+      display.drawXbm(iconX - (charging ? glyphGap * 2 : glyphGap), iconY, muted_icon, 8, 8);
     }
 #endif
 
 #if UI_HAS_JOYSTICK
     // show lock icon left of the other icons when buttons are locked
     if (_task->isLocked()) {
-      int x = iconX - (charging ? 18 : 9);
+      int x = iconX - (charging ? glyphGap * 2 : glyphGap);
   #ifdef PIN_BUZZER
-      if (_task->isBuzzerQuiet()) x -= 9;
+      if (_task->isBuzzerQuiet()) x -= glyphGap;
   #endif
       display.setColor(UIColor::title_txt);
-      display.drawXbm(x, iconY + 1, lock_icon, 8, 8);
+      display.drawXbm(x, iconY, lock_icon, 8, 8);
     }
 #endif
   }
@@ -254,10 +361,43 @@ class HomeScreen : public UIScreen {
 public:
   HomeScreen(UITask* task, mesh::RTCClock* rtc, SensorManager* sensors, NodePrefs* node_prefs)
      : _task(task), _rtc(rtc), _sensors(sensors), _node_prefs(node_prefs), _page(0),
-       _shutdown_init(false), sensors_lpp(200)
+       _shutdown_init(false), _shutdown_armed(false), _shutdown_armed_ms(0), sensors_lpp(200)
   {
     memset(recent, 0, sizeof(recent));
     recent_next_idx = 0;
+  }
+
+  void clearShutdownArmed() {
+    _shutdown_armed = false;
+    _shutdown_armed_ms = 0;
+  }
+
+  const char* currentPageName() const {
+    switch (_page) {
+      case HomePage::FIRST: return "Home";
+      case HomePage::RECENT: return "Recent";
+#if UI_HAS_TOUCH
+      case HomePage::CHATS: return "Chats";
+#endif
+      case HomePage::RADIO: return "Radio";
+#ifdef BLE_PIN_CODE
+      case HomePage::BLUETOOTH: return "BT";
+#endif
+      case HomePage::ADVERT: return "Advert";
+#if ENV_INCLUDE_GPS == 1
+      case HomePage::GPS: return "GPS";
+#endif
+#if UI_SENSORS_PAGE == 1
+      case HomePage::SENSORS: return "Sensors";
+#endif
+#if UI_DISCOVER_SCREEN
+      case HomePage::DISCOVERY: return "Discover";
+#endif
+#ifndef UI_NO_HIBERNATE
+      case HomePage::SHUTDOWN: return "Hibernate";
+#endif
+      default: return "";
+    }
   }
 
   void addToRecents(ContactInfo &contact) {
@@ -303,6 +443,13 @@ public:
 #endif
 
   void poll() override {
+#ifndef UI_NO_HIBERNATE
+    // Auto-cancel confirm if user waits too long
+    if (_shutdown_armed && !_shutdown_init &&
+        (millis() - _shutdown_armed_ms) > 5000) {
+      clearShutdownArmed();
+    }
+#endif
     if (_shutdown_init && !_task->isButtonPressed()) {  // must wait for USR button to be released
       _task->shutdown();
     }
@@ -312,9 +459,27 @@ public:
     display.setColor(UIColor::title_bkg);
     display.fillRect(0, 0, display.width(), 12);
     char tmp[80];
-    // node name
     display.setTextSize(1);
     display.setColor(UIColor::title_txt);
+
+#ifdef RAK_WISMESHTAP
+    // Title bar: truncated node name | centered page name | G/B + battery.
+    // Draw right chrome first so we know how much left room remains.
+    renderBatteryIndicator(display, _task->getBattMilliVolts());
+
+    const char* page_name = currentPageName();
+    display.setColor(UIColor::title_txt);
+    display.drawTextCentered(display.width() / 2, 2, page_name);
+
+    char filtered_name[sizeof(_node_prefs->node_name)];
+    display.translateUTF8ToBlocks(filtered_name, _node_prefs->node_name, sizeof(filtered_name));
+    // Keep left name from colliding with centered page title.
+    int page_w = display.getTextWidth(page_name);
+    int max_left = display.width() / 2 - page_w / 2 - 3;
+    if (max_left < 8) max_left = 8;
+    display.drawTextEllipsized(0, 2, max_left, filtered_name);
+#else
+    // node name
     char filtered_name[sizeof(_node_prefs->node_name)];
     display.translateUTF8ToBlocks(filtered_name, _node_prefs->node_name, sizeof(filtered_name));
     display.setCursor(0, 2);
@@ -322,8 +487,9 @@ public:
 
     // battery voltage
     renderBatteryIndicator(display, _task->getBattMilliVolts());
+#endif
 
-    // curr page indicator
+    // curr page indicator dots
     if (UIColor::title_bkg == UIColor::window_bkg) {
       display.setColor(UIColor::title_txt);
     } else {
@@ -464,6 +630,18 @@ public:
       if (y == 20) {
         display.drawTextCentered(display.width() / 2, 32, "No recent adverts");
       }
+#if UI_HAS_TOUCH
+    } else if (_page == HomePage::CHATS) {
+      display.setColor(UIColor::corp_blue);
+      display.setTextSize(2);
+      display.drawTextCentered(display.width() / 2, 22, "CHATS");
+      display.setTextSize(1);
+      display.setColor(UIColor::primary_txt);
+      sprintf(tmp, "unread:%d", _task->getMsgCount());
+      display.drawTextCentered(display.width() / 2, 42, tmp);
+      display.setColor(UIColor::secondary_txt);
+      display.drawTextCentered(display.width() / 2, 54, HINT_OPEN);
+#endif
     } else if (_page == HomePage::RADIO) {
       display.setColor(UIColor::primary_txt);
       display.setTextSize(1);
@@ -485,79 +663,116 @@ public:
       display.print(tmp);
 #ifdef BLE_PIN_CODE
     } else if (_page == HomePage::BLUETOOTH) {
+      // Large center icon = toggle control (tap icon / center); no text hint.
       display.setColor(UIColor::corp_blue);
-      display.drawXbm((display.width() - 32) / 2, 18,
+      display.drawXbm((display.width() - 32) / 2, 14,
           _task->isBluetoothEnabled() ? bluetooth_on : bluetooth_off,
           32, 32);
-      display.setColor(UIColor::secondary_txt);
-      display.setTextSize(1);
-      display.drawTextCentered(display.width() / 2, 64 - 11, "toggle: " PRESS_LABEL);
 #endif
     } else if (_page == HomePage::ADVERT) {
       display.setColor(UIColor::corp_blue);
-      display.drawXbm((display.width() - 32) / 2, 18, advert_icon, 32, 32);
-      display.setColor(UIColor::secondary_txt);
-      display.drawTextCentered(display.width() / 2, 64 - 11, "advert: " PRESS_LABEL);
+      display.drawXbm((display.width() - 32) / 2, 14, advert_icon, 32, 32);
 #if ENV_INCLUDE_GPS == 1
     } else if (_page == HomePage::GPS) {
+      // Same pattern as BT/Advert: large center toggle icon, status BELOW.
       LocationProvider* nmea = sensors.getLocationProvider();
       char buf[50];
-      int y = 18;
       bool gps_state = _task->getGPSState();
-      bool hw_gps_state = nmea != NULL && nmea->isHardwareEnabled();
-      uint32_t period = nmea != NULL ? nmea->getGpsPeriod() : 0;
-      char fix_buf[12] = "";
       bool hasFix = false;
+      char age_buf[20] = "";
       if (nmea != NULL) {
         uint32_t fix_age = nmea->getLastFixAge();
         if (fix_age == UINT32_MAX) {
-          strcpy(fix_buf, "no fix");
+#ifdef RAK_WISMESHTAP
+          strcpy(age_buf, "kein Fix");
+#else
+          strcpy(age_buf, "no fix");
+#endif
         } else {
-          formatFixAge(fix_buf, sizeof(fix_buf), fix_age);
+#ifdef RAK_WISMESHTAP
+          formatFixAgeLabel(age_buf, sizeof(age_buf), fix_age);
+#else
+          formatFixAge(age_buf, sizeof(age_buf), fix_age);
+#endif
           hasFix = true;
         }
       }
-      if (nmea != NULL && nmea->hasHardwareEnableState() && gps_state != hw_gps_state) {
-        strcpy(buf, gps_state ? "gps off(hw)" : "gps off(sw)");
-      } else if (!gps_state) {
-        strcpy(buf, "gps off");
-      } else if (period == 0) {
-        strcpy(buf, "gps on");
-      } else {
-        char per[12];
-        formatGpsPeriod(per, sizeof(per), period);
-        snprintf(buf, sizeof(buf), "%s (%s)", nmea != NULL && nmea->isActive() ? "active" : "sleep", per);
-      }
-      display.setColor(UIColor::primary_txt);
-      display.drawTextLeftAlign(0, y, buf);
+
+      display.setColor(gps_state ? UIColor::corp_blue : UIColor::secondary_txt);
+      display.drawXbm((display.width() - 32) / 2, 14,
+          gps_state ? gps_on : gps_off, 32, 32);
+
+      // Status rows under the icon (icon occupies ~y14–46).
+      int y = 47;
+      display.setTextSize(1);
       if (nmea == NULL) {
-        y = y + 12;
         display.setColor(UIColor::secondary_txt);
-        display.drawTextLeftAlign(0, y, "Can't access GPS");
+#ifdef RAK_WISMESHTAP
+        display.drawTextCentered(display.width() / 2, y, "GPS nicht erreichbar");
+#else
+        display.drawTextCentered(display.width() / 2, y, "Can't access GPS");
+#endif
+      } else if (!gps_state) {
+        // Icon shows off — no cryptic enable hint.
+        display.setColor(UIColor::secondary_txt);
+#ifdef RAK_WISMESHTAP
+        display.drawTextCentered(display.width() / 2, y, "AUS");
+#else
+        display.drawTextCentered(display.width() / 2, y, "OFF");
+#endif
       } else {
-        display.setColor(UIColor::primary_txt);
-        display.drawTextRightAlign(display.width()-1, y, fix_buf);
-        y = y + 12;
         display.setColor(UIColor::secondary_txt);
-        display.drawTextLeftAlign(0, y, "sat");
+#ifdef RAK_WISMESHTAP
+        display.drawTextLeftAlign(0, y, "Satelliten");
+#else
+        display.drawTextLeftAlign(0, y, "Sats");
+#endif
         display.setColor(UIColor::primary_txt);
         sprintf(buf, "%d", nmea->satellitesCount());
-        display.drawTextRightAlign(display.width()-1, y, buf);
-        if (!hasFix) return 5000;
-        y = y + 12;
+        display.drawTextRightAlign(display.width() - 1, y, buf);
+        y += 9;
         display.setColor(UIColor::secondary_txt);
-        display.drawTextLeftAlign(0, y, "pos");
+#ifdef RAK_WISMESHTAP
+        display.drawTextLeftAlign(0, y, "Alter");
+#else
+        display.drawTextLeftAlign(0, y, "Age");
+#endif
         display.setColor(UIColor::primary_txt);
-        sprintf(buf, "%.4f %.4f",
-          nmea->getLatitude()/1000000., nmea->getLongitude()/1000000.);
-        display.drawTextRightAlign(display.width()-1, y, buf);
-        y = y + 12;
-        display.setColor(UIColor::secondary_txt);
-        display.drawTextLeftAlign(0, y, "alt");
-        display.setColor(UIColor::primary_txt);
-        sprintf(buf, "%.2f", nmea->getAltitude()/1000.);
-        display.drawTextRightAlign(display.width()-1, y, buf);
-        y = y + 12;
+        // age_buf may already be "Alter Xs" on TAP — show value only then
+#ifdef RAK_WISMESHTAP
+        if (strncmp(age_buf, "Alter ", 6) == 0)
+          display.drawTextRightAlign(display.width() - 1, y, age_buf + 6);
+        else
+          display.drawTextRightAlign(display.width() - 1, y, age_buf);
+#else
+        display.drawTextRightAlign(display.width() - 1, y, age_buf);
+#endif
+        if (hasFix) {
+          y += 9;
+          display.setColor(UIColor::secondary_txt);
+#ifdef RAK_WISMESHTAP
+          display.drawTextLeftAlign(0, y, "Position");
+#else
+          display.drawTextLeftAlign(0, y, "Pos");
+#endif
+          display.setColor(UIColor::primary_txt);
+          sprintf(buf, "%.4f %.4f",
+              nmea->getLatitude() / 1000000., nmea->getLongitude() / 1000000.);
+          display.drawTextRightAlign(display.width() - 1, y, buf);
+          y += 9;
+          if (y <= 58) {
+            display.setColor(UIColor::secondary_txt);
+#ifdef RAK_WISMESHTAP
+            display.drawTextLeftAlign(0, y, "Hoehe");
+#else
+            display.drawTextLeftAlign(0, y, "Alt");
+#endif
+            display.setColor(UIColor::primary_txt);
+            sprintf(buf, "%.1fm", nmea->getAltitude() / 1000.);
+            display.drawTextRightAlign(display.width() - 1, y, buf);
+          }
+        }
+        return 2000;
       }
 #endif
 #if UI_SENSORS_PAGE == 1
@@ -670,7 +885,7 @@ public:
         return 1000; // more frequent updates just after req
       } else if (count < DISCOVERED_NODES_TABLE_SIZE -1) { // show only 5 sec after last disc
         y = 10 + 11 * DISCOVERED_NODES_TABLE_SIZE;
-        display.drawTextCentered(display.width() / 2, y, "discover: " PRESS_LABEL);
+        display.drawTextCentered(display.width() / 2, y, HINT_DISCOVER);
       }
 #endif
 #ifndef UI_NO_HIBERNATE
@@ -680,10 +895,17 @@ public:
       if (_shutdown_init) {
         display.setColor(UIColor::warning_txt);
         display.drawTextCentered(display.width() / 2, 34, "hibernating...");
+      } else if (_shutdown_armed) {
+        display.setColor(UIColor::warning_txt);
+        display.drawXbm((display.width() - 32) / 2, 14, power_icon, 32, 32);
+        display.drawTextCentered(display.width() / 2, 48, "CONFIRM?");
+        display.setColor(UIColor::secondary_txt);
+        display.drawTextCentered(display.width() / 2, 58, HINT_AGAIN);
+        return 500; // refresh while armed
       } else {
         display.setColor(UIColor::secondary_txt);
         display.drawXbm((display.width() - 32) / 2, 18, power_icon, 32, 32);
-        display.drawTextCentered(display.width() / 2, 64 - 11, "hibernate:" PRESS_LABEL);
+        display.drawTextCentered(display.width() / 2, 64 - 11, HINT_HIBERNATE);
       }
 #endif
     }
@@ -692,21 +914,35 @@ public:
 
   bool handleInput(char c) override {
     if (c == KEY_LEFT || c == KEY_PREV) {
+#ifndef UI_NO_HIBERNATE
+      clearShutdownArmed();
+#endif
       _page = (_page + HomePage::Count - 1) % HomePage::Count;
       return true;
     }
     if (c == KEY_NEXT || c == KEY_RIGHT) {
-      _page = (_page + 1) % HomePage::Count;
-      if (_page == HomePage::RECENT) {
-        _task->showAlert("Recent adverts", 800);
-      }
-#if UI_DISCOVER_SCREEN
-      if (_page == HomePage::DISCOVERY) {
-        _task->showAlert("Repeater disc", 800);
-      }
+#ifndef UI_NO_HIBERNATE
+      clearShutdownArmed();
 #endif
+      _page = (_page + 1) % HomePage::Count;
+      // No page-entry alert splash — open directly into content.
       return true;
     }
+#if UI_HAS_TOUCH
+    // Title/select = rename; center on home MSG = open chats
+    if (c == KEY_SELECT && _page == HomePage::FIRST) {
+      _task->openNameEditor();
+      return true;
+    }
+    if (c == KEY_ENTER && _page == HomePage::FIRST) {
+      _task->openChatsList();
+      return true;
+    }
+    if (c == KEY_ENTER && _page == HomePage::CHATS) {
+      _task->openChatsList();
+      return true;
+    }
+#endif
 #ifdef BLE_PIN_CODE
     if (c == KEY_ENTER && _page == HomePage::BLUETOOTH) {
       if (_task->isBluetoothEnabled()) {  // toggle Bluetooth on/off
@@ -761,13 +997,141 @@ public:
 #endif
 #ifndef UI_NO_HIBERNATE
     if (c == KEY_ENTER && _page == HomePage::SHUTDOWN) {
+      // Two-step confirm: first arms, second actually hibernates (avoids
+      // accidental power-off from a single center tap / button press).
+      if (!_shutdown_armed) {
+        _shutdown_armed = true;
+        _shutdown_armed_ms = millis();
+        _task->showAlert("Tap again to hibernate", 2000);
+        return true;
+      }
+      if ((millis() - _shutdown_armed_ms) < 250) {
+        // Ignore bounce / same-gesture double fire (keep 2-tap protect)
+        return true;
+      }
       _shutdown_init = true;  // need to wait for button to be released
       return true;
     }
 #endif
     return false;
   }
+
+#if UI_HAS_TOUCH
+  bool handleTap(int16_t lx, int16_t ly) override {
+    // L/R: driver fires on finger-down / horiz swipe (hold=0). Center/title: short release hold.
+    // Hibernate still needs a second center tap (2-tap confirm), not a longer hold.
+    const uint16_t CENTER_HOLD_MS = 70;
+    const bool long_enough = tap_touch.lastHoldMs() >= CENTER_HOLD_MS;
+
+    // Title → name editor (treat like activate — needs deliberate hold)
+    if (ly < 11 && lx < 92) {
+      if (!long_enough) return false;
+      _task->openNameEditor();
+      return true;
+    }
+
+    // L/R always leave any page (including Hibernate) — never gate behind confirm.
+    if (ly >= 12 && ly <= 58) {
+      if (lx < 36) return handleInput(KEY_PREV);
+      if (lx > 92) return handleInput(KEY_NEXT);
+    }
+
+#ifndef UI_NO_HIBERNATE
+    if (_page == HomePage::SHUTDOWN) {
+      // Center only: long hold + existing 2-tap confirm. Dead zones ignored.
+      if (lx >= 52 && lx <= 76 && ly >= 16 && ly <= 52 && long_enough)
+        return handleInput(KEY_ENTER);
+      return false;
+    }
+#endif
+    if (ly >= 12 && ly <= 58) {
+      // Icon pages (BT / Advert / GPS): wider hit box over the 32×32 center icon.
+      bool icon_page = false;
+#ifdef BLE_PIN_CODE
+      if (_page == HomePage::BLUETOOTH) icon_page = true;
+#endif
+      if (_page == HomePage::ADVERT) icon_page = true;
+#if ENV_INCLUDE_GPS == 1
+      if (_page == HomePage::GPS) icon_page = true;
+#endif
+      const int clo = icon_page ? 40 : 52;
+      const int chi = icon_page ? 88 : 76;
+      const int yhi = icon_page ? 50 : 58;
+      if (lx >= clo && lx <= chi && ly <= yhi && long_enough)
+        return handleInput(KEY_ENTER);
+    }
+    return false; // dead zone / too-short center — ignore
+  }
+#endif
 };
+
+#if UI_HAS_TOUCH
+class NameEditScreen : public UIScreen {
+  UITask* _task;
+  VirtualKeyboard _kb;
+  bool _dirty;
+
+public:
+  NameEditScreen(UITask* task) : _task(task), _dirty(false) {}
+
+  void open() {
+    NodePrefs* prefs = _task->getNodePrefs();
+    _kb.begin(prefs ? prefs->node_name : "", "Name (OK=save)");
+    _dirty = false;
+  }
+
+  int render(DisplayDriver& display) override {
+    _kb.draw(display);
+    return 200;
+  }
+
+  bool handleInput(char c) override {
+    VirtualKeyboard::Action act;
+    char ch;
+    if (!_kb.handleKey(c, act, ch)) return false;
+    if (act == VirtualKeyboard::Enter) {
+      NodePrefs* prefs = _task->getNodePrefs();
+      if (prefs) {
+        strncpy(prefs->node_name, _kb.text(), sizeof(prefs->node_name) - 1);
+        prefs->node_name[sizeof(prefs->node_name) - 1] = 0;
+        _task->getMesh()->savePrefs();
+        _task->showAlert("Name saved", 800);
+      }
+      _task->gotoHomeScreen();
+      return true;
+    }
+    if (act == VirtualKeyboard::Cancel) {
+      _task->gotoHomeScreen();
+      return true;
+    }
+    _dirty = true;
+    return true;
+  }
+
+  bool handleTap(int16_t lx, int16_t ly) override {
+    VirtualKeyboard::Action act;
+    char ch;
+    if (!_kb.handleTap(lx, ly, act, ch)) return false;
+    if (act == VirtualKeyboard::Enter) {
+      NodePrefs* prefs = _task->getNodePrefs();
+      if (prefs) {
+        strncpy(prefs->node_name, _kb.text(), sizeof(prefs->node_name) - 1);
+        prefs->node_name[sizeof(prefs->node_name) - 1] = 0;
+        _task->getMesh()->savePrefs();
+        _task->showAlert("Name saved", 800);
+      }
+      _task->gotoHomeScreen();
+      return true;
+    }
+    if (act == VirtualKeyboard::Cancel) {
+      _task->gotoHomeScreen();
+      return true;
+    }
+    _dirty = true;
+    return true;
+  }
+};
+#endif
 
 #ifndef UI_MSG_PREVIEW_SIZE
   #define UI_MSG_PREVIEW_SIZE 78
@@ -858,6 +1222,15 @@ public:
     }
     return false;
   }
+
+#if UI_HAS_TOUCH
+  bool handleTap(int16_t lx, int16_t ly) override {
+    (void)lx; (void)ly;
+    // Tap opens chats list (history kept in ChatStore); button NEXT still cycles.
+    _task->openChatsList();
+    return true;
+  }
+#endif
 };
 
 void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* node_prefs, MultiSerialInterface* serial,
@@ -903,8 +1276,100 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
   splash = new SplashScreen(this, ver, build_date);
   home = new HomeScreen(this, &rtc_clock, sensors, node_prefs);
   msg_preview = new MsgPreviewScreen(this, &rtc_clock);
+#if UI_HAS_TOUCH
+  name_edit = new NameEditScreen(this);
+  chats_list = new ChatsListScreen(this);
+  chat_thread = new ChatThreadScreen(this);
+  chat_compose = new ChatComposeScreen(this);
+  // FT6336U: lock to one bus; rate-limited poll (no INT — SoftDevice/NFC pin).
+  if (tap_touch.begin(SCREEN_TOUCH_INT, FT6336_I2C_ADDR)) {
+    char msg[28];
+    snprintf(msg, sizeof(msg), "Touch OK (I2C%d)", (int)tap_touch.busId());
+    showAlert(msg, 1200);
+  } else {
+    showAlert("Touch not found", 1500);
+  }
+#else
+  name_edit = NULL;
+#endif
   setCurrScreen(splash);
 }
+
+void UITask::openNameEditor() {
+#if UI_HAS_TOUCH
+  if (name_edit) {
+    ((NameEditScreen*)name_edit)->open();
+    setCurrScreen(name_edit);
+    _next_refresh = 0;
+  }
+#endif
+}
+
+#if UI_HAS_TOUCH
+void UITask::openChatsList() {
+  if (chats_list) {
+    ((ChatsListScreen*)chats_list)->open();
+    setCurrScreen(chats_list);
+    _next_refresh = 0;
+  }
+}
+
+void UITask::openChatThread(uint8_t kind, const uint8_t* pubkey8, uint8_t channel_idx, const char* name) {
+  if (chat_thread) {
+    ((ChatThreadScreen*)chat_thread)->open(kind, pubkey8, channel_idx, name);
+    setCurrScreen(chat_thread);
+    _next_refresh = 0;
+  }
+}
+
+void UITask::openChatCompose() {
+  if (!chat_compose || !chat_thread) return;
+  auto* thr = (ChatThreadScreen*)chat_thread;
+  ((ChatComposeScreen*)chat_compose)->open(thr->name());
+  setCurrScreen(chat_compose);
+  _next_refresh = 0;
+}
+
+void UITask::openChatThreadFromCompose() {
+  if (chat_thread) {
+    setCurrScreen(chat_thread);
+    _next_refresh = 0;
+  }
+}
+
+bool UITask::sendChatText(const char* text) {
+  if (!text || !text[0] || !the_mesh || !chat_thread || !_node_prefs) return false;
+  auto* thr = (ChatThreadScreen*)chat_thread;
+  uint32_t ts = rtc_clock.getCurrentTime();
+
+  if (thr->kind() == CHAT_KIND_DM) {
+    ContactInfo* c = the_mesh->lookupContactByPubKey(thr->pubkey(), 8);
+    if (!c) {
+      showAlert("Unknown contact", 1200);
+      return false;
+    }
+    uint32_t expected_ack = 0, est_timeout = 0;
+    int r = the_mesh->sendMessage(*c, ts, 0, text, expected_ack, est_timeout);
+    if (r == MSG_SEND_FAILED) return false;
+    _chat.addDm(c->id.pub_key, c->name, text, ts, true);
+    notify(UIEventType::ack);
+    return true;
+  }
+
+  ChannelDetails ch;
+  if (!the_mesh->getChannel(thr->channelIdx(), ch) || ch.name[0] == 0) {
+    showAlert("Unknown channel", 1200);
+    return false;
+  }
+  int text_len = (int)strlen(text);
+  if (!the_mesh->sendGroupMessage(ts, ch.channel, _node_prefs->node_name, text, text_len)) {
+    return false;
+  }
+  _chat.addChannel(thr->channelIdx(), ch.name, text, ts, true);
+  notify(UIEventType::ack);
+  return true;
+}
+#endif
 
 void UITask::showAlert(const char* text, int duration_millis) {
   strcpy(_alert, text);
@@ -944,9 +1409,21 @@ void UITask::onMessageRecv(mesh::Packet *pkt, const ContactInfo &from, uint8_t t
   // we only want to show text messages on display, not cli data
   if (!(txt_type == TXT_TYPE_PLAIN || txt_type == TXT_TYPE_SIGNED_PLAIN)) return;
 
+#if UI_HAS_TOUCH
+  _chat.addDm(from.id.pub_key, from.name, text, sender_timestamp ? sender_timestamp : rtc_clock.getCurrentTime(), false);
+  // Stay in thread/compose if already viewing chats
+  bool in_chat_ui = (curr == chats_list || curr == chat_thread || curr == chat_compose);
+#else
+  bool in_chat_ui = false;
+#endif
+
   uint8_t path_count = pkt->isRouteFlood() ? pkt->getPathHashCount() : 0xFF;
   ((MsgPreviewScreen *) msg_preview)->addPreview(path_count, from.name, text);
-  setCurrScreen(msg_preview);
+  if (!in_chat_ui) {
+    setCurrScreen(msg_preview);
+  } else {
+    _next_refresh = 0;
+  }
 
   if (_display != NULL) {
     if (!_display->isOn() && !hasConnection()) {
@@ -967,9 +1444,24 @@ void UITask::onMessageRecv(mesh::Packet *pkt, const ContactInfo &from, uint8_t t
 }
 
 void UITask::onChannelMessageRecv(mesh::Packet *pkt, ChannelDetails& channel_details, const char* text) {
+#if UI_HAS_TOUCH
+  {
+    int cidx = the_mesh ? the_mesh->findChannelIdx(channel_details.channel) : -1;
+    if (cidx < 0) cidx = 0;
+    _chat.addChannel((uint8_t)cidx, channel_details.name, text, rtc_clock.getCurrentTime(), false);
+  }
+  bool in_chat_ui = (curr == chats_list || curr == chat_thread || curr == chat_compose);
+#else
+  bool in_chat_ui = false;
+#endif
+
   uint8_t path_count = pkt->isRouteFlood() ? pkt->getPathHashCount() : 0xFF;
   ((MsgPreviewScreen *) msg_preview)->addPreview(path_count, channel_details.name, text);
-  setCurrScreen(msg_preview);
+  if (!in_chat_ui) {
+    setCurrScreen(msg_preview);
+  } else {
+    _next_refresh = 0;
+  }
 
   if (_display != NULL) {
     if (!_display->isOn() && !hasConnection()) {
@@ -989,6 +1481,12 @@ void UITask::onChannelMessageRecv(mesh::Packet *pkt, ChannelDetails& channel_det
 void UITask::onQueueSizeChanged(int msgcount) {
   _msgcount = msgcount;
   if (msgcount == 0) {
+#if UI_HAS_TOUCH
+    // Companion app drained offline queue — don't yank on-device chat UI
+    if (curr == chats_list || curr == chat_thread || curr == chat_compose || curr == name_edit) {
+      return;
+    }
+#endif
     gotoHomeScreen();
   }
 }
@@ -1158,6 +1656,22 @@ void UITask::loop() {
       c = handleTripleClick(KEY_SELECT);
     }
     _analogue_pin_read_millis = millis();
+  }
+#endif
+#if UI_HAS_TOUCH
+  // Always poll (retryIfNeeded inside). Do not gate on isReady — begin can race the rail.
+  if (c == 0 && _display != NULL) {
+    int16_t lx, ly;
+    if (tap_touch.pollLogical(lx, ly)) {
+      if (!_display->isOn()) {
+        _display->turnOn(_node_prefs->ui_max_partial);
+        _next_refresh = 0;
+      }
+      _auto_off = millis() + _node_prefs->ui_auto_off_delay * 1000;
+      if (curr && curr->handleTap(lx, ly)) {
+        _next_refresh = 0;
+      }
+    }
   }
 #endif
 #if defined(DISP_BACKLIGHT) || defined(EXP_PIN_BACKLIGHT)

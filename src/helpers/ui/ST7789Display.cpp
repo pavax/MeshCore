@@ -37,17 +37,49 @@ ColorVal UIColor::popup_bkg = OLEDDISPLAY_COLOR::BLACK;
 ColorVal UIColor::popup_txt = OLEDDISPLAY_COLOR::WHITE;
 ColorVal UIColor::corp_blue = OLEDDISPLAY_COLOR::WHITE;
 
+#ifdef RAK_WISMESHTAP
+void ST7789Display::assertBacklightOn() {
+#if PIN_TFT_LEDA_CTL != -1
+  pinMode(PIN_TFT_LEDA_CTL, OUTPUT);
+  #ifdef PIN_TFT_LEDA_CTL_ACTIVE
+  digitalWrite(PIN_TFT_LEDA_CTL, PIN_TFT_LEDA_CTL_ACTIVE);
+  #else
+  digitalWrite(PIN_TFT_LEDA_CTL, HIGH);
+  #endif
+#endif
+#ifdef PIN_3V3_EN
+  pinMode(PIN_3V3_EN, OUTPUT);
+  digitalWrite(PIN_3V3_EN, HIGH);
+#endif
+}
+#endif
+
 bool ST7789Display::begin() {
   if(!_isOn) {
+#ifdef RAK_WISMESHTAP
+    // Ensure SPI1 uses WisBlock IO SPI pins before ST7789 init (LoRa uses SPI0).
+    SPI1.setPins(PIN_SPI1_MISO, PIN_SPI1_SCK, PIN_SPI1_MOSI);
+#ifdef PIN_3V3_EN
+    pinMode(PIN_3V3_EN, OUTPUT);
+    digitalWrite(PIN_3V3_EN, HIGH);
+    delay(20);
+#endif
+#endif
+#if PIN_TFT_VDD_CTL != -1
     pinMode(PIN_TFT_VDD_CTL, OUTPUT);
-    pinMode(PIN_TFT_LEDA_CTL, OUTPUT);
     digitalWrite(PIN_TFT_VDD_CTL, LOW);
+#endif
+#if PIN_TFT_LEDA_CTL != -1
+    pinMode(PIN_TFT_LEDA_CTL, OUTPUT);
   #ifdef PIN_TFT_LEDA_CTL_ACTIVE
     digitalWrite(PIN_TFT_LEDA_CTL, PIN_TFT_LEDA_CTL_ACTIVE);
   #else
     digitalWrite(PIN_TFT_LEDA_CTL, LOW);
   #endif
+#endif
+#if PIN_TFT_RST != -1
     digitalWrite(PIN_TFT_RST, HIGH);
+#endif
 
     display.init();
     display.landscapeScreen();
@@ -55,7 +87,13 @@ bool ST7789Display::begin() {
     display.flipScreenVertically();
     #endif
     display.displayOn();
+    // Wipe full GRAM so unused borders are not leftover noise
+    display.clear();
+    display.display();
     setCursor(0,0);
+#ifdef RAK_WISMESHTAP
+    assertBacklightOn();
+#endif
 
     _isOn = true;
   }
@@ -65,8 +103,19 @@ bool ST7789Display::begin() {
 void ST7789Display::turnOn() {
   if (!_isOn) {
     // Restore power to the display but keep backlight off
+#if PIN_TFT_VDD_CTL != -1
     digitalWrite(PIN_TFT_VDD_CTL, LOW);
+#endif
+#if PIN_TFT_RST != -1
     digitalWrite(PIN_TFT_RST, HIGH);
+#endif
+#ifdef RAK_WISMESHTAP
+#ifdef PIN_3V3_EN
+    pinMode(PIN_3V3_EN, OUTPUT);
+    digitalWrite(PIN_3V3_EN, HIGH);
+#endif
+    SPI1.setPins(PIN_SPI1_MISO, PIN_SPI1_SCK, PIN_SPI1_MOSI);
+#endif
     
     // Re-initialize the display
     display.init();
@@ -77,23 +126,49 @@ void ST7789Display::turnOn() {
     delay(20);
 
     // Now turn on the backlight
+#if PIN_TFT_LEDA_CTL != -1
   #ifdef PIN_TFT_LEDA_CTL_ACTIVE
     digitalWrite(PIN_TFT_LEDA_CTL, PIN_TFT_LEDA_CTL_ACTIVE);
   #else
     digitalWrite(PIN_TFT_LEDA_CTL, LOW);
-  #endif    
+  #endif
+#endif
+#ifdef RAK_WISMESHTAP
+    assertBacklightOn();
+#endif
     _isOn = true;
   }
+#ifdef RAK_WISMESHTAP
+  else {
+    // Already on — still re-assert rail + backlight (auto-off / prefs must not leave TFT dark).
+    assertBacklightOn();
+  }
+#endif
 }
 
 void ST7789Display::turnOff() {
+#ifdef RAK_WISMESHTAP
+  // Phase 1: never kill TFT power/backlight on TAP — home/PIN must stay visible for BLE pairing.
+  // Soft "off" is a blank frame only; keep rail + backlight asserted.
+  display.clear();
+  display.display();
+  assertBacklightOn();
+  _isOn = true;
+  return;
+#endif
+#if PIN_TFT_VDD_CTL != -1
   digitalWrite(PIN_TFT_VDD_CTL, HIGH);
+#endif
+#if PIN_TFT_LEDA_CTL != -1
 #ifdef PIN_TFT_LEDA_CTL_ACTIVE
   digitalWrite(PIN_TFT_LEDA_CTL, !PIN_TFT_LEDA_CTL_ACTIVE);
 #else
   digitalWrite(PIN_TFT_LEDA_CTL, HIGH);
 #endif
+#endif
+#if PIN_TFT_RST != -1
   digitalWrite(PIN_TFT_RST, LOW);
+#endif
   _isOn = false;
 }
 
@@ -148,35 +223,45 @@ void ST7789Display::drawRect(int x, int y, int w, int h) {
 }
 
 void ST7789Display::drawXbm(int x, int y, const uint8_t* bits, int w, int h) {
-  // Calculate the base position in display coordinates
+  // Position with layout scales (full panel), but expand bits isotropically so
+  // circles stay circular even when SCALE_X != SCALE_Y.
+  float icon_sx = (SCALE_X < SCALE_Y) ? SCALE_X : SCALE_Y;
+  float icon_sy = icon_sx;
+#ifdef RAK_WISMESHTAP
+  // 8x8 status chrome (bolt/mute/lock) must stay small in the title bar.
+  // Larger XBMs (power/advert 32x32) keep the panel min-scale.
+  if (w <= 8 && h <= 8) {
+#ifdef DISPLAY_STATUS_ICON_SCALE
+    icon_sx = DISPLAY_STATUS_ICON_SCALE;
+    icon_sy = DISPLAY_STATUS_ICON_SCALE;
+#else
+    icon_sx = 1.25f;
+    icon_sy = 1.25f;
+#endif
+  }
+#endif
   uint16_t startX = x * SCALE_X + X_OFFSET;
   uint16_t startY = y * SCALE_Y + Y_OFFSET;
-  
-  // Width in bytes for bitmap processing
+
   uint16_t widthInBytes = (w + 7) / 8;
-  
-  // Process the bitmap row by row
+
   for (uint16_t by = 0; by < h; by++) {
-    // Calculate the target y-coordinates for this logical row
-    int y1 = startY + (int)(by * SCALE_Y);
-    int y2 = startY + (int)((by + 1) * SCALE_Y);
+    int y1 = startY + (int)(by * icon_sy);
+    int y2 = startY + (int)((by + 1) * icon_sy);
     int block_h = y2 - y1;
-    
-    // Scan across the row bit by bit
+    if (block_h < 1) block_h = 1;
+
     for (uint16_t bx = 0; bx < w; bx++) {
-      // Calculate the target x-coordinates for this logical column
-      int x1 = startX + (int)(bx * SCALE_X);
-      int x2 = startX + (int)((bx + 1) * SCALE_X);
+      int x1 = startX + (int)(bx * icon_sx);
+      int x2 = startX + (int)((bx + 1) * icon_sx);
       int block_w = x2 - x1;
-      
-      // Get the current bit
+      if (block_w < 1) block_w = 1;
+
       uint16_t byteOffset = (by * widthInBytes) + (bx / 8);
       uint8_t bitMask = 0x80 >> (bx & 7);
       bool bitSet = pgm_read_byte(bits + byteOffset) & bitMask;
-      
-      // If the bit is set, draw a block of pixels
+
       if (bitSet) {
-        // Draw the block as a filled rectangle
         display.fillRect(x1, y1, block_w, block_h);
       }
     }
@@ -189,6 +274,9 @@ uint16_t ST7789Display::getTextWidth(const char* str) {
 
 void ST7789Display::endFrame() {
   display.display();
+#ifdef RAK_WISMESHTAP
+  assertBacklightOn();
+#endif
 }
 
 #endif
