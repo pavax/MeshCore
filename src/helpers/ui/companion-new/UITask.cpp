@@ -42,8 +42,8 @@
   #define HINT_AGAIN     "Nochmals"
   #define HINT_GPS_ON    "GPS Ein"
   #define HINT_GPS_OFF   "GPS Aus"
-  #define HINT_BT_ON     "BT Ein"
-  #define HINT_BT_OFF    "BT Aus"
+  #define HINT_BT_ON     "Bluetooth Ein"
+  #define HINT_BT_OFF    "Bluetooth Aus"
 #else
   #define HINT_TOGGLE   "Center: on/off"
   #define HINT_ADVERT   "Center: send"
@@ -415,7 +415,7 @@ public:
 #endif
       case HomePage::RADIO: return "Radio";
 #ifdef BLE_PIN_CODE
-      case HomePage::BLUETOOTH: return "BT";
+      case HomePage::BLUETOOTH: return "Bluetooth";
 #endif
       case HomePage::ADVERT: return "Advert";
 #if ENV_INCLUDE_GPS == 1
@@ -701,7 +701,7 @@ public:
       const bool bt_on = _task->isBluetoothEnabled();
       display.setTextSize(1);
       display.setColor(UIColor::secondary_txt);
-      display.drawTextCentered(display.width() / 2, 28, bt_on ? "BT: AN" : "BT: AUS");
+      display.drawTextCentered(display.width() / 2, 28, bt_on ? "Bluetooth: AN" : "Bluetooth: AUS");
       display.setColor(UIColor::title_txt);
       drawAktionButton(display, bt_on ? HINT_BT_OFF : HINT_BT_ON);
 #else
