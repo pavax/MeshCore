@@ -1824,7 +1824,15 @@ void UITask::loop() {
         _next_refresh = 0;
       }
       _auto_off = millis() + _node_prefs->ui_auto_off_delay * 1000;
-      if (curr && curr->handleTap(lx, ly)) {
+      // Vertical swipe → scroll chats list/thread only (never page nav).
+      int8_t scroll = tap_touch.consumeScrollDir();
+      if (scroll != 0) {
+        const bool chat_scroll =
+            (curr == chats_list || curr == chat_thread);
+        if (chat_scroll && curr->handleInput(scroll < 0 ? KEY_UP : KEY_DOWN)) {
+          _next_refresh = 0;
+        }
+      } else if (curr && curr->handleTap(lx, ly)) {
         _next_refresh = 0;
       }
     }

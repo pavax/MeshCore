@@ -194,7 +194,7 @@ int ChatThreadScreen::render(DisplayDriver& display) {
 
   display.setColor(UIColor::secondary_txt);
   if (n > visible) {
-    display.drawTextCentered(display.width() / 2, 58, "L/R scroll");
+    display.drawTextCentered(display.width() / 2, 58, "swipe scroll");
   }
   return 600;
 }
