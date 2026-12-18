@@ -344,8 +344,9 @@ class HomeScreen : public UIScreen {
     // GPS globe / BT rune only while that radio is active (no dimmed off-state).
     // y=0: ST7789 centers 8x8 chrome in the title strip (avoids tip clipping).
     {
-      const int icon_gap = 12;
-      int ix = iconX - 2;
+      // ~8 logical ≈ glyph visual width + small pad (was 12 — too much air before battery).
+      const int icon_gap = 8;
+      int ix = iconX - 1;
 #ifdef BLE_PIN_CODE
       if (_task->isBluetoothEnabled() || _task->hasConnection()) {
         ix -= icon_gap;
