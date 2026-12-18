@@ -935,7 +935,7 @@ public:
 
 #if UI_HAS_TOUCH
   bool handleTap(int16_t lx, int16_t ly) override {
-    // L/R: driver fires on finger-down (hold≈0). Center/title: release + longer hold.
+    // L/R: driver fires on finger-down / horiz swipe. Center/title: release + longer hold.
     const uint16_t CENTER_HOLD_MS = 160;
     const bool long_enough = tap_touch.lastHoldMs() >= CENTER_HOLD_MS;
 
@@ -945,18 +945,22 @@ public:
       _task->openNameEditor();
       return true;
     }
+
+    // L/R always leave any page (including Hibernate) — never gate behind confirm.
+    if (ly >= 12 && ly <= 58) {
+      if (lx < 36) return handleInput(KEY_PREV);
+      if (lx > 92) return handleInput(KEY_NEXT);
+    }
+
 #ifndef UI_NO_HIBERNATE
     if (_page == HomePage::SHUTDOWN) {
-      // Small center target + long hold + existing 2-tap confirm
+      // Center only: long hold + existing 2-tap confirm. Dead zones ignored.
       if (lx >= 52 && lx <= 76 && ly >= 16 && ly <= 52 && long_enough)
         return handleInput(KEY_ENTER);
       return false;
     }
 #endif
     if (ly >= 12 && ly <= 58) {
-      // Side strips — already emitted on down by driver
-      if (lx < 36) return handleInput(KEY_PREV);
-      if (lx > 92) return handleInput(KEY_NEXT);
       // Narrow center activate — deliberate release hold
       if (lx >= 52 && lx <= 76 && long_enough) return handleInput(KEY_ENTER);
     }
