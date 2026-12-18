@@ -539,7 +539,7 @@ public:
   int render(DisplayDriver& display) override {
     _aktion_hit = false;  // redraw will re-register if this page has an Aktion button
     display.setColor(UIColor::title_bkg);
-    display.fillRect(0, 0, display.width(), 12);
+    display.fillRect(0, 0, display.width(), UI_TITLE_H);
     char tmp[80];
     display.setTextSize(1);
     display.setColor(UIColor::title_txt);
@@ -580,18 +580,13 @@ public:
     renderBatteryIndicator(display, _task->getBattMilliVolts());
 #endif
 
-    // curr page indicator dots — below the status strip with a clear gap so they
-    // do not crowd title text / GPS-BT-battery chrome.
+    // Page dots just under the title strip (TAP: UI_TITLE_H=9 / UI_DOTS_Y=10).
     if (UIColor::title_bkg == UIColor::window_bkg) {
       display.setColor(UIColor::title_txt);
     } else {
       display.setColor(UIColor::title_bkg);
     }
-#ifdef RAK_WISMESHTAP
-    int y = 14;  // under 0..12 title bar (was 9 — too tight under text/icons)
-#else
-    int y = 14;  // just under title bar on compact OLED layouts
-#endif
+    int y = UI_DOTS_Y;
     int x = display.width() / 2 - 5 * (HomePage::Count-1);
     for (uint8_t i = 0; i < HomePage::Count; i++, x += 10) {
       if (i == _page) {
@@ -628,9 +623,9 @@ public:
         display.setColor(UIColor::primary_txt);
         display.setTextSize(1);
         snprintf(tmp, sizeof(tmp), "MSG:%d", _task->getMsgCount());
-        display.drawTextLeftAlign(0, 19, tmp);
+        display.drawTextLeftAlign(0, UI_DOTS_Y + 5, tmp);
         display.setColor(UIColor::secondary_txt);
-        display.drawTextRightAlign(display.width() - 1, 19, date_str);
+        display.drawTextRightAlign(display.width() - 1, UI_DOTS_Y + 5, date_str);
 
         display.setColor(UIColor::primary_txt);
         #ifdef ENABLE_WIFI_INTERFACE
@@ -741,7 +736,7 @@ public:
       }
     } else if (_page == HomePage::RECENT) {
       display.setColor(UIColor::primary_txt);
-      int y = 20;
+      int y = UI_DOTS_Y + 6;
       for (int i = 0, k = recent_next_idx; i < UI_RECENT_LIST_SIZE; i++, k = (k + 1) % UI_RECENT_LIST_SIZE) {
         auto a = &recent[k];
         if (a->name[0] == 0) continue;  // empty slot
@@ -1046,7 +1041,7 @@ public:
     } else if (_page == HomePage::DISCOVERY) {
       int count = disc_nodes_count;
       display.setColor(UIColor::primary_txt);
-      int y = 20;
+      int y = UI_DOTS_Y + 6;
       for (int i = 0; i < count; i++, y += 11) {
         char name[32];
         auto a = &discovered[i];
@@ -1254,7 +1249,7 @@ public:
     const bool long_enough = tap_touch.lastHoldMs() >= CENTER_HOLD_MS;
 
     // Title → name editor (treat like activate — needs deliberate hold)
-    if (ly < 11 && lx < 92) {
+    if (ly < UI_TITLE_H && lx < 92) {
       if (!long_enough) return false;
       _task->openNameEditor();
       return true;
@@ -1264,7 +1259,7 @@ public:
     // Skip L/R steal when the tap is on the Aktion button (often near bottom center).
     const bool on_aktion = _aktion_hit && lx >= _aktion_x0 && lx <= _aktion_x1
         && ly >= _aktion_y0 && ly <= _aktion_y1;
-    if (!on_aktion && ly >= 12 && ly <= 58) {
+    if (!on_aktion && ly >= UI_DOTS_Y + 2 && ly <= 58) {
       if (lx < 36) return handleInput(KEY_PREV);
       if (lx > 92) return handleInput(KEY_NEXT);
     }
@@ -1301,7 +1296,7 @@ public:
       return false;
     }
 #endif
-    if (ly >= 12 && ly <= 58) {
+    if (ly >= UI_DOTS_Y + 2 && ly <= 58) {
 #ifndef RAK_WISMESHTAP
       bool icon_page = false;
 #ifdef BLE_PIN_CODE
