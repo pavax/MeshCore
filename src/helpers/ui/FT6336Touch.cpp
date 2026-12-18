@@ -14,24 +14,24 @@
 #endif
 
 #ifndef FT6336_POLL_MS
-  #define FT6336_POLL_MS 50
+  #define FT6336_POLL_MS 40   // ~25 Hz — snappier, still SoftDevice-safe
 #endif
 #ifndef FT6336_RETRY_MS
   #define FT6336_RETRY_MS 5000
 #endif
-// Minimum finger-down time before a release counts as a tap.
+// Minimum finger-down before release counts (was 140 — felt sluggish).
 #ifndef FT6336_HOLD_MS
-  #define FT6336_HOLD_MS 140
+  #define FT6336_HOLD_MS 70
 #endif
-// Ignore another tap this soon after one was emitted.
+// Cooldown between accepted taps (was 450).
 #ifndef FT6336_COOLDOWN_MS
-  #define FT6336_COOLDOWN_MS 450
+  #define FT6336_COOLDOWN_MS 200
 #endif
-// Max finger travel (native FT units) during hold — larger = brush/slide, cancel.
+// Max finger travel during hold — brush/slide cancel.
 #ifndef FT6336_MAX_MOVE
-  #define FT6336_MAX_MOVE 12
+  #define FT6336_MAX_MOVE 14
 #endif
-// Landscape vertical = raw X delta. Cancel page-like taps if finger mostly moved vertically.
+// Vertical-dominant swipe cancel (keep — no up/down page nav).
 #ifndef FT6336_VERT_CANCEL
   #define FT6336_VERT_CANCEL 10
 #endif

@@ -854,8 +854,8 @@ public:
         _task->showAlert("Tap again to hibernate", 2000);
         return true;
       }
-      if ((millis() - _shutdown_armed_ms) < 400) {
-        // Ignore bounce / same-gesture double fire
+      if ((millis() - _shutdown_armed_ms) < 250) {
+        // Ignore bounce / same-gesture double fire (keep 2-tap protect)
         return true;
       }
       _shutdown_init = true;  // need to wait for button to be released
@@ -867,26 +867,24 @@ public:
 
 #if UI_HAS_TOUCH
   bool handleTap(int16_t lx, int16_t ly) override {
-    // Intentional taps only (driver already rejects vertical swipes).
-    // L/R page nav: side strips in the mid content band — not top/bottom edges.
-    // Title: top band left of battery. Center: activate. Dead zones elsewhere.
-    if (ly < 10 && lx < 90) {
+    // Slightly wider mid-band than debounce build (snappier hit targets).
+    // Driver still rejects vertical-dominant swipes; hibernate stays 2-tap.
+    if (ly < 11 && lx < 92) {
       _task->openNameEditor();
       return true;
     }
 #ifndef UI_NO_HIBERNATE
     if (_page == HomePage::SHUTDOWN) {
-      // Hibernate: center only (two-step confirm in handleInput).
-      if (lx >= 48 && lx <= 80 && ly >= 14 && ly <= 55) return handleInput(KEY_ENTER);
+      if (lx >= 42 && lx <= 86 && ly >= 12 && ly <= 58) return handleInput(KEY_ENTER);
       return false;
     }
 #endif
-    if (ly >= 14 && ly <= 55) {
-      if (lx < 26) return handleInput(KEY_PREV);
-      if (lx > 102) return handleInput(KEY_NEXT);
-      if (lx >= 48 && lx <= 80) return handleInput(KEY_ENTER);
+    if (ly >= 12 && ly <= 58) {
+      if (lx < 32) return handleInput(KEY_PREV);
+      if (lx > 96) return handleInput(KEY_NEXT);
+      if (lx >= 42 && lx <= 86) return handleInput(KEY_ENTER);
     }
-    return false; // dead zone / vertical edge — ignore
+    return false; // dead zone — ignore
   }
 #endif
 };
