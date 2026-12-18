@@ -21,7 +21,7 @@ Artifacts (after a successful build):
 3. Copy `firmware.uf2` onto the drive; the device reboots automatically.
 4. For a clean pair when BLE acts oddly: full erase first (nRF DFU / `adafruit-nrfutil` / OpenOCD), then flash again.
 
-Default BLE PIN: **123456** (forced static via `BLE_FORCE_STATIC_PIN` — stock MeshCore would otherwise pick a random PIN when a display is present). Home screen shows `Pin:123456` until paired.
+BLE PIN: stock MeshCore path with display — **random 6-digit** each session when prefs have no saved pin (fallback define `BLE_PIN_CODE=123456` only when not randomizing). Home screen shows `Pin:######` until paired.
 
 Clock: RTC is UTC; TFT applies `tz_offset` (default **+1** for Europe/Zurich winter CET). Summer CEST: `set tz.offset 2` (or app setting).
 
@@ -31,7 +31,7 @@ Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firm
 
 ## Scope
 
-**Phase 1 (kept):** companion-new on ST7789, static PIN 123456, CET tz+1, full-panel scale, modest battery chrome, button nav, TFT stay-lit.
+**Phase 1 (kept):** companion-new on ST7789, random BLE PIN on display (shown on home), CET tz+1, full-panel scale, modest battery chrome, button nav, TFT stay-lit.
 
 **Phase 2:** FT6336U touch + lightweight virtual keyboard (node-name edit). Tap left/right to change home pages, center to activate, title bar to edit name. GPS page shows clear ON/OFF + enable hint. No LVGL.
 

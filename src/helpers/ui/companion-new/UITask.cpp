@@ -369,7 +369,7 @@ class HomeScreen : public UIScreen {
 #endif
 #if ENV_INCLUDE_GPS == 1
       if (_task->getGPSState()) {
-        ix -= icon_gap;
+        ix -= icon_gap + 5;  // nudge globe 5px left of BT/battery cluster
         display.setColor(UIColor::title_txt);
         display.drawXbm(ix, 0, globe_icon, 8, 8);
       }
