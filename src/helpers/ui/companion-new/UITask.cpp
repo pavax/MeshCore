@@ -644,6 +644,30 @@ public:
         display.drawTextCentered(display.width() / 2, 30, time_str);
         #endif
 
+#ifdef RAK_WISMESHTAP
+        // Battery capacity under the clock, e.g. "4.2V (100%)".
+        {
+          uint16_t mv = _task->getBattMilliVolts();
+#ifndef BATT_MIN_MILLIVOLTS
+  #define BATT_MIN_MILLIVOLTS 3000
+#endif
+#ifndef BATT_MAX_MILLIVOLTS
+  #define BATT_MAX_MILLIVOLTS 4200
+#endif
+          int pct = ((int)mv - BATT_MIN_MILLIVOLTS) * 100 /
+                    (BATT_MAX_MILLIVOLTS - BATT_MIN_MILLIVOLTS);
+          if (pct < 0) pct = 0;
+          if (pct > 100) pct = 100;
+          display.setColor(UIColor::primary_txt);
+          display.setTextSize(1);
+          snprintf(tmp, sizeof(tmp), "%u.%uV (%d%%)",
+                   (unsigned)(mv / 1000),
+                   (unsigned)((mv % 1000) / 100),
+                   pct);
+          display.drawTextCentered(display.width() / 2, 42, tmp);
+        }
+#endif
+
         if (_task->hasConnection()) {
 #ifdef RAK_WISMESHTAP
           // Buffered text shares one flush color on ST7789; keep body white (see endFrame).
