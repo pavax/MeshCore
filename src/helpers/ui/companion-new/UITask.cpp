@@ -295,23 +295,51 @@ class HomeScreen : public UIScreen {
 #endif
     display.setColor(UIColor::title_txt);
 
+    bool charging = board.isExternalPowered();
+
 #ifdef RAK_WISMESHTAP
     // Fill first, then outline + cap so borders always stay complete.
-    // No charging animation — static level fill only (docked looks the same).
+    // Charging: soft muted-green breath (true level ↔ +2 px), not a full sweep.
     const int maxFill = iconWidth - 2;
     int fillWidth = (batteryPercentage * maxFill) / 100;
     if (fillWidth < 0) fillWidth = 0;
     if (fillWidth > maxFill) fillWidth = maxFill;
+    const int BATT_FULL_PCT = 95;
+    // Soft green (less neon than ST77XX_GREEN 0x07E0); RGB overlay after mono flush.
+    const ColorVal charge_green = (ColorVal)0x2D6B;
+    ColorVal fill_color = UIColor::title_txt;
+    if (charging) {
+      fill_color = charge_green;
+      if (batteryPercentage >= BATT_FULL_PCT) {
+        fillWidth = maxFill;  // docked + full: solid soft green
+      } else {
+        // Slow triangle breath (~2.8s): grow at most +2 logical px past true level.
+        const uint32_t period = 2800;
+        const int soft_span = 2;
+        int peak = fillWidth + soft_span;
+        if (peak > maxFill) peak = maxFill;
+        uint32_t t = millis() % period;
+        uint32_t half = period / 2;
+        int span = peak - fillWidth;
+        if (span < 1) {
+          // Already at/near full width — gentle hold.
+        } else if (t < half) {
+          fillWidth = fillWidth + (int)((span * t) / half);
+        } else {
+          fillWidth = peak - (int)((span * (t - half)) / half);
+        }
+      }
+    }
     if (fillWidth > 0) {
+      display.setColor(fill_color);
       display.fillRect(iconX + 1, iconY + 1, fillWidth, iconHeight - 2);
+      display.setColor(UIColor::title_txt);
     }
     display.drawRect(iconX, iconY, iconWidth, iconHeight);
     const int cap_h = (iconHeight >= 4) ? (iconHeight - 2) : 1;
     const int cap_y = iconY + (iconHeight - cap_h) / 2;
     display.fillRect(iconX + iconWidth, cap_y, 1, cap_h);
 #else
-    bool charging = board.isExternalPowered();
-
     // battery outline
     display.drawRect(iconX, iconY, iconWidth, iconHeight);
 
@@ -1083,6 +1111,10 @@ public:
       }
 #endif
     }
+#ifdef RAK_WISMESHTAP
+    // Soft charge breath (~2.8s); refresh often enough while docked, not frantic.
+    if (board.isExternalPowered()) return 400;
+#endif
     return 5000;   // next render after 5000 ms
   }
 

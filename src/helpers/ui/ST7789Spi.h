@@ -287,16 +287,18 @@ class ST7789Spi : public OLEDDisplay {
 
   // Direct RGB565 rect (bypasses mono buffer). Used for TAP status chrome
   // overlays after the white frame flush (e.g. green charging fill).
+  // Byte order must match mono display(): setRGB() swaps, then LE SPI
+  // transfer sends low byte first — sending high-first looked red for green.
   void fillRgbRect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color) {
     if (w == 0 || h == 0) return;
-    uint16_t swapped = (uint16_t)((color >> 8) | (color << 8));
+    uint16_t wire = (uint16_t)((color >> 8) | (color << 8));  // same as setRGB()
     set_CS(LOW);
     _spi->beginTransaction(_spiSettings);
     setAddrWindow(x, y, w, h);
     uint32_t n = (uint32_t)w * (uint32_t)h;
     while (n--) {
-      _spi->transfer((uint8_t)(swapped >> 8));
-      _spi->transfer((uint8_t)(swapped & 0xFF));
+      _spi->transfer((uint8_t)(wire & 0xFF));
+      _spi->transfer((uint8_t)(wire >> 8));
     }
     _spi->endTransaction();
     set_CS(HIGH);
