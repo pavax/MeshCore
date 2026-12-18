@@ -19,8 +19,9 @@ public:
 #elif defined(THINKNODE_M9)
   ST7789Display() : DisplayDriver(128, 64), display(&SPI, ST7789_RESET, ST7789_RS, ST7789_CS, GEOMETRY_RAWMODE, 320, 240, ST7789_SDA, ST7789_MISO, ST7789_SCK) {_isOn = false;}
 #elif defined(RAK_WISMESHTAP)
-  // WisMesh TAP V1 / RAK14014: 240x320 panel, landscape 320x240 companion UI on SPI1
-  ST7789Display() : DisplayDriver(128, 64), display(&SPI1, PIN_TFT_RST, PIN_TFT_DC, PIN_TFT_CS, GEOMETRY_RAWMODE, 320, 240) {_isOn = false;}
+  // WisMesh TAP V1 / RAK14014: physical 320x240 panel; use Heltec-sized 240x135
+  // framebuffer centered by ST7789Spi::setAddrWindow (saves ~11 KiB RAM vs full panel).
+  ST7789Display() : DisplayDriver(128, 64), display(&SPI1, PIN_TFT_RST, PIN_TFT_DC, PIN_TFT_CS, GEOMETRY_RAWMODE, 240, 135) {_isOn = false;}
 #else
   ST7789Display() : DisplayDriver(128, 64), display(&SPI1, PIN_TFT_RST, PIN_TFT_DC, PIN_TFT_CS, GEOMETRY_RAWMODE, 240, 135) {_isOn = false;}
 #endif
@@ -41,4 +42,8 @@ public:
   void drawXbm(int x, int y, const uint8_t* bits, int w, int h) override;
   uint16_t getTextWidth(const char* str) override;
   void endFrame() override;
+#ifdef RAK_WISMESHTAP
+private:
+  void assertBacklightOn();
+#endif
 };

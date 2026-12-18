@@ -4,13 +4,12 @@
 
 #include "RAK4631Board.h"
 
-#ifdef ETHERNET_ENABLED
+#if defined(ETHERNET_ENABLED) || defined(RAK_WISMESHTAP)
 // Drive WB_IO2 HIGH as early as possible using direct register access.
-// WB_IO2 (P1.02, Arduino pin 34) controls the WisBlock slot power switch.
-// With POE through RAK13800, this must be enabled before the framework
-// initializes or the board will brownout from insufficient power delivery.
+// WB_IO2 (P1.02, Arduino pin 34) controls the WisBlock slot power switch (3V3_S).
+// TAP TFT and Ethernet both need this rail before display/SPI init.
 // Priority 102 runs just after SystemInit.
-static void __attribute__((constructor(102))) rak4631_early_poe_power() {
+static void __attribute__((constructor(102))) rak4631_early_slot_power() {
   nrf_gpio_cfg_output(NRF_GPIO_PIN_MAP(1, 2));  // WB_IO2 = P1.02
   nrf_gpio_pin_set(NRF_GPIO_PIN_MAP(1, 2));
 }

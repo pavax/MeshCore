@@ -198,6 +198,9 @@ class ST7789Spi : public OLEDDisplay {
               //setAddrWindow(y*8+temp,minBoundX,1,maxBoundX-minBoundX+1);
               uint32_t const pixbufcount = maxBoundX-minBoundX+1;
               uint16_t *pixbuf = (uint16_t *)rtos_malloc(2 * pixbufcount);
+              if (!pixbuf) {
+                continue;
+              }
               for (x = minBoundX; x <= maxBoundX; x++)
               {
                 pixbuf[x-minBoundX] = ((buffer[x + y * displayWidth]>>temp)&0x01)==1?_RGB:0;

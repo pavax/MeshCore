@@ -21,19 +21,22 @@ Artifacts (after a successful build):
 3. Copy `firmware.uf2` onto the drive; the device reboots automatically.
 4. For a clean pair when BLE acts oddly: full erase first (nRF DFU / `adafruit-nrfutil` / OpenOCD), then flash again.
 
-Default BLE PIN shown on the TFT home/status UI: **123456** (iOS MeshCore app).
+Default BLE PIN: **123456** (forced static via `BLE_FORCE_STATIC_PIN` — stock MeshCore would otherwise pick a random PIN when a display is present). Home screen shows `Pin:123456` until paired.
+
+Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firmware** → select the OTA **`.zip`** (not UF2).
 
 ## Phase 1 scope
 
 - companion-new UI on ST7789 (status + BLE PIN)
 - physical button nav (`PIN_USER_BTN=9` / WB_IO5)
+- TFT stay-lit for pairing (no auto-off blanking rail/backlight)
 - **not** included: capacitive touch, on-screen keyboard, LVGL/WADAMESH
 
 ## Untested on hardware
 
-This bring-up was compiled in CI/cloud only. Confirm on a real TAP V1:
+Confirm on a real TAP V1 after this fix build:
 
-- TFT backlight / landscape orientation
-- BLE pair + PIN visibility on iOS
+- TFT stays on after "Loading..." through splash → home PIN
+- BLE pair with **123456** on iOS
 - Button navigation
 - SoftDevice reconnect soak (known nRF52 companion class of bugs)

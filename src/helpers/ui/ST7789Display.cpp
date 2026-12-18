@@ -37,8 +37,34 @@ ColorVal UIColor::popup_bkg = OLEDDISPLAY_COLOR::BLACK;
 ColorVal UIColor::popup_txt = OLEDDISPLAY_COLOR::WHITE;
 ColorVal UIColor::corp_blue = OLEDDISPLAY_COLOR::WHITE;
 
+#ifdef RAK_WISMESHTAP
+void ST7789Display::assertBacklightOn() {
+#if PIN_TFT_LEDA_CTL != -1
+  pinMode(PIN_TFT_LEDA_CTL, OUTPUT);
+  #ifdef PIN_TFT_LEDA_CTL_ACTIVE
+  digitalWrite(PIN_TFT_LEDA_CTL, PIN_TFT_LEDA_CTL_ACTIVE);
+  #else
+  digitalWrite(PIN_TFT_LEDA_CTL, HIGH);
+  #endif
+#endif
+#ifdef PIN_3V3_EN
+  pinMode(PIN_3V3_EN, OUTPUT);
+  digitalWrite(PIN_3V3_EN, HIGH);
+#endif
+}
+#endif
+
 bool ST7789Display::begin() {
   if(!_isOn) {
+#ifdef RAK_WISMESHTAP
+    // Ensure SPI1 uses WisBlock IO SPI pins before ST7789 init (LoRa uses SPI0).
+    SPI1.setPins(PIN_SPI1_MISO, PIN_SPI1_SCK, PIN_SPI1_MOSI);
+#ifdef PIN_3V3_EN
+    pinMode(PIN_3V3_EN, OUTPUT);
+    digitalWrite(PIN_3V3_EN, HIGH);
+    delay(20);
+#endif
+#endif
 #if PIN_TFT_VDD_CTL != -1
     pinMode(PIN_TFT_VDD_CTL, OUTPUT);
     digitalWrite(PIN_TFT_VDD_CTL, LOW);
@@ -62,6 +88,9 @@ bool ST7789Display::begin() {
     #endif
     display.displayOn();
     setCursor(0,0);
+#ifdef RAK_WISMESHTAP
+    assertBacklightOn();
+#endif
 
     _isOn = true;
   }
@@ -76,6 +105,13 @@ void ST7789Display::turnOn() {
 #endif
 #if PIN_TFT_RST != -1
     digitalWrite(PIN_TFT_RST, HIGH);
+#endif
+#ifdef RAK_WISMESHTAP
+#ifdef PIN_3V3_EN
+    pinMode(PIN_3V3_EN, OUTPUT);
+    digitalWrite(PIN_3V3_EN, HIGH);
+#endif
+    SPI1.setPins(PIN_SPI1_MISO, PIN_SPI1_SCK, PIN_SPI1_MOSI);
 #endif
     
     // Re-initialize the display
@@ -94,11 +130,29 @@ void ST7789Display::turnOn() {
     digitalWrite(PIN_TFT_LEDA_CTL, LOW);
   #endif
 #endif
+#ifdef RAK_WISMESHTAP
+    assertBacklightOn();
+#endif
     _isOn = true;
   }
+#ifdef RAK_WISMESHTAP
+  else {
+    // Already on — still re-assert rail + backlight (auto-off / prefs must not leave TFT dark).
+    assertBacklightOn();
+  }
+#endif
 }
 
 void ST7789Display::turnOff() {
+#ifdef RAK_WISMESHTAP
+  // Phase 1: never kill TFT power/backlight on TAP — home/PIN must stay visible for BLE pairing.
+  // Soft "off" is a blank frame only; keep rail + backlight asserted.
+  display.clear();
+  display.display();
+  assertBacklightOn();
+  _isOn = true;
+  return;
+#endif
 #if PIN_TFT_VDD_CTL != -1
   digitalWrite(PIN_TFT_VDD_CTL, HIGH);
 #endif
@@ -207,6 +261,9 @@ uint16_t ST7789Display::getTextWidth(const char* str) {
 
 void ST7789Display::endFrame() {
   display.display();
+#ifdef RAK_WISMESHTAP
+  assertBacklightOn();
+#endif
 }
 
 #endif
