@@ -167,6 +167,8 @@ class HomeScreen : public UIScreen {
   NodePrefs* _node_prefs;
   uint8_t _page;
   bool _shutdown_init;
+  bool _shutdown_armed;          // first confirm tap received; need second
+  uint32_t _shutdown_armed_ms;   // when armed (auto-cancel after timeout)
   int recent_next_idx;
   AdvertPath recent[UI_RECENT_LIST_SIZE];
 #if UI_DISCOVER_SCREEN
@@ -295,10 +297,15 @@ class HomeScreen : public UIScreen {
 public:
   HomeScreen(UITask* task, mesh::RTCClock* rtc, SensorManager* sensors, NodePrefs* node_prefs)
      : _task(task), _rtc(rtc), _sensors(sensors), _node_prefs(node_prefs), _page(0),
-       _shutdown_init(false), sensors_lpp(200)
+       _shutdown_init(false), _shutdown_armed(false), _shutdown_armed_ms(0), sensors_lpp(200)
   {
     memset(recent, 0, sizeof(recent));
     recent_next_idx = 0;
+  }
+
+  void clearShutdownArmed() {
+    _shutdown_armed = false;
+    _shutdown_armed_ms = 0;
   }
 
   void addToRecents(ContactInfo &contact) {
@@ -344,6 +351,13 @@ public:
 #endif
 
   void poll() override {
+#ifndef UI_NO_HIBERNATE
+    // Auto-cancel confirm if user waits too long
+    if (_shutdown_armed && !_shutdown_init &&
+        (millis() - _shutdown_armed_ms) > 5000) {
+      clearShutdownArmed();
+    }
+#endif
     if (_shutdown_init && !_task->isButtonPressed()) {  // must wait for USR button to be released
       _task->shutdown();
     }
@@ -731,6 +745,13 @@ public:
       if (_shutdown_init) {
         display.setColor(UIColor::warning_txt);
         display.drawTextCentered(display.width() / 2, 34, "hibernating...");
+      } else if (_shutdown_armed) {
+        display.setColor(UIColor::warning_txt);
+        display.drawXbm((display.width() - 32) / 2, 14, power_icon, 32, 32);
+        display.drawTextCentered(display.width() / 2, 48, "CONFIRM?");
+        display.setColor(UIColor::secondary_txt);
+        display.drawTextCentered(display.width() / 2, 58, "again:" PRESS_LABEL);
+        return 500; // refresh while armed
       } else {
         display.setColor(UIColor::secondary_txt);
         display.drawXbm((display.width() - 32) / 2, 18, power_icon, 32, 32);
@@ -743,10 +764,16 @@ public:
 
   bool handleInput(char c) override {
     if (c == KEY_LEFT || c == KEY_PREV) {
+#ifndef UI_NO_HIBERNATE
+      clearShutdownArmed();
+#endif
       _page = (_page + HomePage::Count - 1) % HomePage::Count;
       return true;
     }
     if (c == KEY_NEXT || c == KEY_RIGHT) {
+#ifndef UI_NO_HIBERNATE
+      clearShutdownArmed();
+#endif
       _page = (_page + 1) % HomePage::Count;
       if (_page == HomePage::RECENT) {
         _task->showAlert("Recent adverts", 800);
@@ -819,6 +846,18 @@ public:
 #endif
 #ifndef UI_NO_HIBERNATE
     if (c == KEY_ENTER && _page == HomePage::SHUTDOWN) {
+      // Two-step confirm: first arms, second actually hibernates (avoids
+      // accidental power-off from a single center tap / button press).
+      if (!_shutdown_armed) {
+        _shutdown_armed = true;
+        _shutdown_armed_ms = millis();
+        _task->showAlert("Tap again to hibernate", 2000);
+        return true;
+      }
+      if ((millis() - _shutdown_armed_ms) < 400) {
+        // Ignore bounce / same-gesture double fire
+        return true;
+      }
       _shutdown_init = true;  // need to wait for button to be released
       return true;
     }
@@ -828,17 +867,26 @@ public:
 
 #if UI_HAS_TOUCH
   bool handleTap(int16_t lx, int16_t ly) override {
-    // Narrow hit zones + dead bands so brushes don't flip pages.
-    // Logical 128-wide: L | dead | center | dead | R
-    // Title: only top band + left of battery chrome.
+    // Intentional taps only (driver already rejects vertical swipes).
+    // L/R page nav: side strips in the mid content band — not top/bottom edges.
+    // Title: top band left of battery. Center: activate. Dead zones elsewhere.
     if (ly < 10 && lx < 90) {
       _task->openNameEditor();
       return true;
     }
-    if (lx < 26) return handleInput(KEY_PREV);
-    if (lx > 102) return handleInput(KEY_NEXT);
-    if (lx >= 48 && lx <= 80 && ly >= 14) return handleInput(KEY_ENTER);
-    return false; // dead zone — ignore
+#ifndef UI_NO_HIBERNATE
+    if (_page == HomePage::SHUTDOWN) {
+      // Hibernate: center only (two-step confirm in handleInput).
+      if (lx >= 48 && lx <= 80 && ly >= 14 && ly <= 55) return handleInput(KEY_ENTER);
+      return false;
+    }
+#endif
+    if (ly >= 14 && ly <= 55) {
+      if (lx < 26) return handleInput(KEY_PREV);
+      if (lx > 102) return handleInput(KEY_NEXT);
+      if (lx >= 48 && lx <= 80) return handleInput(KEY_ENTER);
+    }
+    return false; // dead zone / vertical edge — ignore
   }
 #endif
 };

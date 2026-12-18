@@ -29,7 +29,11 @@
 #endif
 // Max finger travel (native FT units) during hold — larger = brush/slide, cancel.
 #ifndef FT6336_MAX_MOVE
-  #define FT6336_MAX_MOVE 18
+  #define FT6336_MAX_MOVE 12
+#endif
+// Landscape vertical = raw X delta. Cancel page-like taps if finger mostly moved vertically.
+#ifndef FT6336_VERT_CANCEL
+  #define FT6336_VERT_CANCEL 10
 #endif
 
 static const int16_t FT_NATIVE_H = 320;
@@ -205,13 +209,20 @@ bool FT6336Touch::pollPhysical(int16_t& x, int16_t& y) {
       _down_rx = rx;
       _down_ry = ry;
       _max_move = 0;
+      _max_vert = 0;
+      _max_horiz = 0;
       _down_ms = now;
     } else {
-      uint16_t dx = (rx > _down_rx) ? (rx - _down_rx) : (_down_rx - rx);
-      uint16_t dy = (ry > _down_ry) ? (ry - _down_ry) : (_down_ry - ry);
-      uint16_t move = dx > dy ? dx : dy;
+      // Landscape: x = f(raw_y), y = f(raw_x) — vertical finger travel is |Δraw_x|.
+      uint16_t vert = (rx > _down_rx) ? (rx - _down_rx) : (_down_rx - rx);
+      uint16_t horiz = (ry > _down_ry) ? (ry - _down_ry) : (_down_ry - ry);
+      if (vert > _max_vert) _max_vert = vert;
+      if (horiz > _max_horiz) _max_horiz = horiz;
+      uint16_t move = vert > horiz ? vert : horiz;
       if (move > _max_move) _max_move = move;
       if (_max_move > FT6336_MAX_MOVE) _cancel = true;
+      // Vertical swipe must not become a L/R page tap.
+      if (_max_vert >= FT6336_VERT_CANCEL && _max_vert >= _max_horiz) _cancel = true;
     }
     return false; // never emit on press — wait for release
   }
@@ -225,11 +236,14 @@ bool FT6336Touch::pollPhysical(int16_t& x, int16_t& y) {
   uint16_t hold_ry = _down_ry;
   uint32_t down_ms = _down_ms;
   uint16_t max_move = _max_move;
+  uint16_t max_vert = _max_vert;
+  uint16_t max_horiz = _max_horiz;
   _tracking = false;
   _cancel = false;
 
   if (!tracking || cancel) return false;
   if (max_move > FT6336_MAX_MOVE) return false;
+  if (max_vert >= FT6336_VERT_CANCEL && max_vert >= max_horiz) return false;
   if ((now - down_ms) < FT6336_HOLD_MS) return false;       // too short / brush
   if ((now - _last_emit_ms) < FT6336_COOLDOWN_MS) return false;
 

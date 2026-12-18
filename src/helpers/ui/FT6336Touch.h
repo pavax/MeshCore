@@ -31,6 +31,8 @@ private:
   bool _cancel = false;
   uint16_t _down_rx = 0, _down_ry = 0;
   uint16_t _max_move = 0;
+  uint16_t _max_vert = 0;  // landscape Y travel (raw X) — vertical swipe cancel
+  uint16_t _max_horiz = 0; // landscape X travel (raw Y)
   uint32_t _down_ms = 0;
   uint32_t _last_emit_ms = 0;
   uint32_t _next_poll_ms = 0;
