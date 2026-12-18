@@ -9,8 +9,9 @@
  * FT6336U (RAK14014) touch — SoftDevice-safe + intentional-tap filtering.
  *
  * L/R page strips: emit on finger-**down** (near-zero hold/cooldown).
+ * Horizontal swipe: page prev/next once travel crosses threshold.
  * Center/title/activate: emit on finger-**release** (UI applies longer hold).
- * Rejects multi-touch and sliding brushes for the release path.
+ * Vertical swipe: not page nav (cancelled) — TODO: content scroll in chats/lists.
  */
 class FT6336Touch {
 public:
@@ -32,8 +33,9 @@ private:
   // Tap filter state (logical/physical landscape coords while tracking)
   bool _tracking = false;
   bool _cancel = false;
-  bool _emitted = false;   // already fired this gesture (L/R down-edge)
+  bool _emitted = false;   // already fired this gesture (L/R down or horiz swipe)
   uint16_t _down_rx = 0, _down_ry = 0;
+  uint16_t _last_rx = 0, _last_ry = 0;
   uint16_t _max_move = 0;
   uint16_t _max_vert = 0;  // landscape Y travel (raw X) — vertical swipe cancel
   uint16_t _max_horiz = 0; // landscape X travel (raw Y)

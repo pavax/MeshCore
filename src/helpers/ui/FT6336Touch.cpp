@@ -27,13 +27,17 @@
 #ifndef FT6336_COOLDOWN_MS
   #define FT6336_COOLDOWN_MS 0
 #endif
-// Max finger travel during hold — brush/slide cancel (release path).
+// Max travel still treated as a tap (above this without horiz swipe → ignore).
 #ifndef FT6336_MAX_MOVE
   #define FT6336_MAX_MOVE 14
 #endif
-// Vertical-dominant swipe cancel (keep — no up/down page nav).
+// Vertical-dominant: NOT page nav. TODO: later map to content scroll (chats/lists).
 #ifndef FT6336_VERT_CANCEL
   #define FT6336_VERT_CANCEL 10
+#endif
+// Horizontal swipe → page prev/next (physical landscape px).
+#ifndef FT6336_SWIPE_MIN
+  #define FT6336_SWIPE_MIN 36
 #endif
 // Logical L/R strips (match HomeScreen); content band only (not title).
 #ifndef FT6336_LR_LEFT_MAX
@@ -220,6 +224,8 @@ bool FT6336Touch::pollPhysical(int16_t& x, int16_t& y) {
       _emitted = false;
       _down_rx = rx;
       _down_ry = ry;
+      _last_rx = rx;
+      _last_ry = ry;
       _max_move = 0;
       _max_vert = 0;
       _max_horiz = 0;
@@ -243,15 +249,44 @@ bool FT6336Touch::pollPhysical(int16_t& x, int16_t& y) {
       return false;
     }
 
-    // Still held — track travel for release-path cancel; do not re-emit.
+    _last_rx = rx;
+    _last_ry = ry;
+    // Landscape: x = f(raw_y), y = f(raw_x) — vertical finger travel is |Δraw_x|.
     uint16_t vert = (rx > _down_rx) ? (rx - _down_rx) : (_down_rx - rx);
     uint16_t horiz = (ry > _down_ry) ? (ry - _down_ry) : (_down_ry - ry);
     if (vert > _max_vert) _max_vert = vert;
     if (horiz > _max_horiz) _max_horiz = horiz;
     uint16_t move = vert > horiz ? vert : horiz;
     if (move > _max_move) _max_move = move;
-    if (_max_move > FT6336_MAX_MOVE) _cancel = true;
-    if (_max_vert >= FT6336_VERT_CANCEL && _max_vert >= _max_horiz) _cancel = true;
+
+    // Vertical-dominant: not page nav.
+    // TODO(tap-scroll): map vertical swipe to content scroll in chats/lists (not pages).
+    if (_max_vert >= FT6336_VERT_CANCEL && _max_vert >= _max_horiz) {
+      _cancel = true;
+      return false;
+    }
+
+    // Horizontal swipe → page flip once (finger-left = next, finger-right = prev).
+    if (!_emitted && !_cancel && _max_horiz >= FT6336_SWIPE_MIN && _max_horiz > _max_vert) {
+      int16_t x0, y0, x1, y1;
+      toLandscape(_down_rx, _down_ry, x0, y0);
+      toLandscape(_last_rx, _last_ry, x1, y1);
+      (void)y0;
+      (void)y1;
+      // Synthesize a side-strip tap so HomeScreen/ChatUI KEY_PREV/NEXT handlers run.
+      const int16_t mid_y = (int16_t)(28 * DISPLAY_SCALE_Y); // content band
+      if (x1 < x0) {
+        x = (int16_t)(110 * DISPLAY_SCALE_X); // right strip → NEXT
+        y = mid_y;
+      } else {
+        x = (int16_t)(18 * DISPLAY_SCALE_X);  // left strip → PREV
+        y = mid_y;
+      }
+      _last_hold_ms = 0;
+      _last_emit_ms = now;
+      _emitted = true;
+      return true;
+    }
     return false;
   }
 
@@ -270,11 +305,13 @@ bool FT6336Touch::pollPhysical(int16_t& x, int16_t& y) {
   _cancel = false;
   _emitted = false;
 
-  // L/R already fired on down — swallow release.
+  // L/R down or horiz swipe already fired — swallow release.
   if (already) return false;
+  // Vertical swipe: not page nav (TODO: content scroll in chats/lists).
   if (cancel) return false;
-  if (max_move > FT6336_MAX_MOVE) return false;
   if (max_vert >= FT6336_VERT_CANCEL && max_vert >= max_horiz) return false;
+  // Messy brush without a clear horiz swipe — ignore (protect center activate).
+  if (max_move > FT6336_MAX_MOVE && max_horiz < FT6336_SWIPE_MIN) return false;
   uint32_t held = now - down_ms;
   if (held < FT6336_HOLD_MS) return false;  // center brush floor
   if (FT6336_COOLDOWN_MS != 0 && (now - _last_emit_ms) < (uint32_t)FT6336_COOLDOWN_MS) return false;
