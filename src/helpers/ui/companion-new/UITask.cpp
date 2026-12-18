@@ -175,43 +175,46 @@ class HomeScreen : public UIScreen {
     if (batteryPercentage > 100) batteryPercentage = 100; // Clamp to 100%
 
 #ifdef RAK_WISMESHTAP
-    // TAP layout is anisotropic (2.5×3.75). Use tiny logical sizes so physical
-    // battery chrome stays ~22×11 px in the title bar (not a dominant oval).
-    const int iconWidth = 9;
-    const int iconHeight = 3;
+    // TAP layout is anisotropic (2.5×3.75). Keep chrome modest (~30×19 px) but
+    // tall enough that outline/cap/fill survive integer scale (height 3 broke
+    // the right edge: iconHeight/4==0 and 1px fill collided with borders).
+    const int iconWidth = 12;
+    const int iconHeight = 5;
     const int glyphGap = 6;
     const int iconY = 1;
+    // Leave room for the 1px terminal cap on the right.
+    int iconX = display.width() - iconWidth - 7;
 #else
     const int iconWidth = 24;
     const int iconHeight = 10;
     const int glyphGap = 9;
     const int iconY = 0;
+    int iconX = display.width() - iconWidth - 5;
 #endif
-    int iconX = display.width() - iconWidth - 5; // Position the icon near the top-right corner
     display.setColor(UIColor::title_txt);
 
+#ifdef RAK_WISMESHTAP
+    // Fill first, then outline + cap so borders always stay complete.
+    int fillWidth = (batteryPercentage * (iconWidth - 2)) / 100;
+    if (fillWidth < 0) fillWidth = 0;
+    if (fillWidth > iconWidth - 2) fillWidth = iconWidth - 2;
+    if (fillWidth > 0) {
+      display.fillRect(iconX + 1, iconY + 1, fillWidth, iconHeight - 2);
+    }
+    display.drawRect(iconX, iconY, iconWidth, iconHeight);
+    // Terminal cap: vertically inset so it reads as a nub, not a missing wall.
+    display.fillRect(iconX + iconWidth, iconY + 1, 1, iconHeight - 2);
+#else
     // battery outline
     display.drawRect(iconX, iconY, iconWidth, iconHeight);
 
     // battery "cap"
-    display.fillRect(iconX + iconWidth, iconY + (iconHeight / 4),
-#ifdef RAK_WISMESHTAP
-                     1, iconHeight > 1 ? iconHeight - 1 : 1
-#else
-                     3, iconHeight / 2
-#endif
-    );
+    display.fillRect(iconX + iconWidth, iconY + (iconHeight / 4), 3, iconHeight / 2);
 
     // fill the battery based on the percentage
     int fillWidth = (batteryPercentage * (iconWidth - 4)) / 100;
-    if (fillWidth > 0) {
-#ifdef RAK_WISMESHTAP
-      display.fillRect(iconX + 1, iconY + 1, fillWidth > 0 ? fillWidth : 0,
-                       iconHeight > 2 ? iconHeight - 2 : 1);
-#else
-      display.fillRect(iconX + 2, iconY + 2, fillWidth, iconHeight - 4);
+    display.fillRect(iconX + 2, iconY + 2, fillWidth, iconHeight - 4);
 #endif
-    }
 
     // while charging, show a bolt (or a plug once full) just left of the battery,
     // keeping the fill bar itself clean and uninterrupted
