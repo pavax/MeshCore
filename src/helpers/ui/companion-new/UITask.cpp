@@ -966,12 +966,15 @@ public:
 #ifdef RAK_WISMESHTAP
       } else if (_shutdown_armed) {
         display.setColor(UIColor::warning_txt);
-        display.drawTextCentered(display.width() / 2, 28, "CONFIRM?");
+        display.drawXbm((display.width() - 32) / 2, 10, power_icon, 32, 32);
+        display.drawTextCentered(display.width() / 2, 43, "CONFIRM?");
         display.setColor(UIColor::title_txt);
         drawAktionButton(display, HINT_AGAIN);
         return 500;
       } else {
-        // Title already in status bar ("Hibernate").
+        // Title already in status bar ("Hibernate"); large power icon fills the empty page.
+        display.setColor(UIColor::corp_blue);
+        display.drawXbm((display.width() - 32) / 2, 12, power_icon, 32, 32);
         display.setColor(UIColor::title_txt);
         drawAktionButton(display, HINT_HIBERNATE);
 #else
