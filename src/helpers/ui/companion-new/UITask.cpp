@@ -516,7 +516,7 @@ public:
     display.setColor(UIColor::title_txt);
 
 #ifdef RAK_WISMESHTAP
-    // Title bar: truncated node name | centered page name | G/B + battery.
+    // Title bar: left label | centered page name | G/B + battery.
     // Draw right chrome first so we know how much left room remains.
     renderBatteryIndicator(display, _task->getBattMilliVolts());
 
@@ -524,13 +524,22 @@ public:
     display.setColor(UIColor::title_txt);
     display.drawTextCentered(display.width() / 2, 2, page_name);
 
-    char filtered_name[sizeof(_node_prefs->node_name)];
-    display.translateUTF8ToBlocks(filtered_name, _node_prefs->node_name, sizeof(filtered_name));
-    // Keep left name from colliding with centered page title.
+    // Keep left label from colliding with centered page title.
     int page_w = display.getTextWidth(page_name);
     int max_left = display.width() / 2 - page_w / 2 - 3;
     if (max_left < 8) max_left = 8;
-    display.drawTextEllipsized(0, 2, max_left, filtered_name);
+#if UI_HAS_TOUCH
+    if (_page == HomePage::CHATS) {
+      char back_lbl[16];
+      display.translateUTF8ToBlocks(back_lbl, "Zurück", sizeof(back_lbl));
+      display.drawTextEllipsized(0, 2, max_left, back_lbl);
+    } else
+#endif
+    {
+      char filtered_name[sizeof(_node_prefs->node_name)];
+      display.translateUTF8ToBlocks(filtered_name, _node_prefs->node_name, sizeof(filtered_name));
+      display.drawTextEllipsized(0, 2, max_left, filtered_name);
+    }
 #else
     // node name
     char filtered_name[sizeof(_node_prefs->node_name)];
