@@ -33,15 +33,17 @@
   #define PRESS_LABEL "long press"
 #endif
 
-// Short center-action hints (avoid cryptic "toggle: tap").
+// Bottom bordered Aktion control labels (TAP); other boards keep Center: …
 #ifdef RAK_WISMESHTAP
-  #define HINT_TOGGLE   "Aktion: ein/aus"
-  #define HINT_ADVERT   "Aktion: senden"
-  #define HINT_ENABLE   "Aktion: einschalten"
-  #define HINT_OPEN     "Aktion: oeffnen"
-  #define HINT_DISCOVER "Aktion: suchen"
+  #define HINT_ADVERT    "Aktion: senden"
+  #define HINT_OPEN      "Aktion: oeffnen"
+  #define HINT_DISCOVER  "Aktion: suchen"
   #define HINT_HIBERNATE "Aktion: Ruhemodus"
-  #define HINT_AGAIN    "Aktion: nochmals"
+  #define HINT_AGAIN     "Aktion: nochmals"
+  #define HINT_GPS_ON    "Aktion: GPS ON"
+  #define HINT_GPS_OFF   "Aktion: GPS OFF"
+  #define HINT_BT_ON     "Aktion: BT ON"
+  #define HINT_BT_OFF    "Aktion: BT OFF"
 #else
   #define HINT_TOGGLE   "Center: on/off"
   #define HINT_ADVERT   "Center: send"
@@ -225,8 +227,8 @@ class HomeScreen : public UIScreen {
   bool _aktion_hit = false;
   int16_t _aktion_x0 = 0, _aktion_y0 = 0, _aktion_x1 = 0, _aktion_y1 = 0;
 
-  // Center-action hint as an outlined button (not plain text).
-  void drawAktionButton(DisplayDriver& display, int mid_x, int y, const char* label) {
+  // Outlined Aktion control — always bottom of screen, horizontally centered.
+  void drawAktionButton(DisplayDriver& display, const char* label) {
     display.setTextSize(1);
     const int tw = display.getTextWidth(label);
     const int pad_x = 4;
@@ -234,8 +236,10 @@ class HomeScreen : public UIScreen {
     const int th = 10;  // size-1 row height in logical UI
     const int bw = tw + pad_x * 2;
     const int bh = th + pad_y * 2;
+    const int mid_x = display.width() / 2;
+    const int by = display.height() - bh - 1;  // pin to bottom
+    const int y = by + pad_y;                 // text baseline inside rect
     const int bx = mid_x - bw / 2;
-    const int by = y - pad_y;
     display.drawRect(bx, by, bw, bh);
     display.drawTextCentered(mid_x, y, label);
     // Inflate slightly for fat-finger; used by handleTap as the activate target.
@@ -245,6 +249,11 @@ class HomeScreen : public UIScreen {
     _aktion_x1 = (int16_t)(bx + bw + inflate);
     _aktion_y1 = (int16_t)(by + bh + inflate);
     _aktion_hit = true;
+  }
+
+  // Max Y for page body content (stay clear of bottom Aktion button).
+  int aktionContentCeiling(DisplayDriver& display) const {
+    return display.height() - 16;
   }
 
   void renderBatteryIndicator(DisplayDriver& display, uint16_t batteryMilliVolts) {
@@ -658,15 +667,13 @@ public:
       }
 #if UI_HAS_TOUCH
     } else if (_page == HomePage::CHATS) {
-      display.setColor(UIColor::corp_blue);
-      display.setTextSize(2);
-      display.drawTextCentered(display.width() / 2, 22, "CHATS");
+      // Page name already in status bar — body is unread count + Aktion only.
       display.setTextSize(1);
       display.setColor(UIColor::primary_txt);
       sprintf(tmp, "unread:%d", _task->getMsgCount());
-      display.drawTextCentered(display.width() / 2, 42, tmp);
-      display.setColor(UIColor::secondary_txt);
-      drawAktionButton(display, display.width() / 2, 54, HINT_OPEN);
+      display.drawTextCentered(display.width() / 2, 28, tmp);
+      display.setColor(UIColor::title_txt);
+      drawAktionButton(display, HINT_OPEN);
 #endif
     } else if (_page == HomePage::RADIO) {
       display.setColor(UIColor::primary_txt);
@@ -689,18 +696,32 @@ public:
       display.print(tmp);
 #ifdef BLE_PIN_CODE
     } else if (_page == HomePage::BLUETOOTH) {
-      // Large center icon = toggle control (tap icon / center); no text hint.
+#ifdef RAK_WISMESHTAP
+      // No center toggle icon — bottom Aktion button is the control.
+      const bool bt_on = _task->isBluetoothEnabled();
+      display.setTextSize(1);
+      display.setColor(UIColor::secondary_txt);
+      display.drawTextCentered(display.width() / 2, 28, bt_on ? "BT: AN" : "BT: AUS");
+      display.setColor(UIColor::title_txt);
+      drawAktionButton(display, bt_on ? HINT_BT_OFF : HINT_BT_ON);
+#else
       display.setColor(UIColor::corp_blue);
       display.drawXbm((display.width() - 32) / 2, 14,
           _task->isBluetoothEnabled() ? bluetooth_on : bluetooth_off,
           32, 32);
 #endif
+#endif
     } else if (_page == HomePage::ADVERT) {
+#ifdef RAK_WISMESHTAP
+      // Title already in status bar; Aktion sends flood advert.
+      display.setColor(UIColor::title_txt);
+      drawAktionButton(display, HINT_ADVERT);
+#else
       display.setColor(UIColor::corp_blue);
       display.drawXbm((display.width() - 32) / 2, 14, advert_icon, 32, 32);
+#endif
 #if ENV_INCLUDE_GPS == 1
     } else if (_page == HomePage::GPS) {
-      // Same pattern as BT/Advert: large center toggle icon, status BELOW.
       LocationProvider* nmea = sensors.getLocationProvider();
       char buf[50];
       bool gps_state = _task->getGPSState();
@@ -724,63 +745,79 @@ public:
         }
       }
 
-      display.setColor(gps_state ? UIColor::corp_blue : UIColor::secondary_txt);
-      display.drawXbm((display.width() - 32) / 2, 14,
-          gps_state ? gps_on : gps_off, 32, 32);
-
-      // Status rows under the icon (icon occupies ~y14–46).
-      int y = 47;
+#ifdef RAK_WISMESHTAP
+      // No center toggle icon — status rows + bottom Aktion: GPS ON/OFF.
+      int y = 18;
       display.setTextSize(1);
       if (nmea == NULL) {
         display.setColor(UIColor::secondary_txt);
-#ifdef RAK_WISMESHTAP
         display.drawTextCentered(display.width() / 2, y, "GPS nicht erreichbar");
-#else
-        display.drawTextCentered(display.width() / 2, y, "Can't access GPS");
-#endif
       } else if (!gps_state) {
-        // Icon shows off — no cryptic enable hint.
         display.setColor(UIColor::secondary_txt);
-#ifdef RAK_WISMESHTAP
-        display.drawTextCentered(display.width() / 2, y, "AUS");
-#else
-        display.drawTextCentered(display.width() / 2, y, "OFF");
-#endif
+        display.drawTextCentered(display.width() / 2, 28, "GPS: AUS");
       } else {
         display.setColor(UIColor::secondary_txt);
-#ifdef RAK_WISMESHTAP
         display.drawTextLeftAlign(0, y, "Satelliten");
-#else
-        display.drawTextLeftAlign(0, y, "Sats");
-#endif
         display.setColor(UIColor::primary_txt);
         sprintf(buf, "%d", nmea->satellitesCount());
         display.drawTextRightAlign(display.width() - 1, y, buf);
         y += 9;
         display.setColor(UIColor::secondary_txt);
-#ifdef RAK_WISMESHTAP
         display.drawTextLeftAlign(0, y, "Alter");
-#else
-        display.drawTextLeftAlign(0, y, "Age");
-#endif
         display.setColor(UIColor::primary_txt);
-        // age_buf may already be "Alter Xs" on TAP — show value only then
-#ifdef RAK_WISMESHTAP
         if (strncmp(age_buf, "Alter ", 6) == 0)
           display.drawTextRightAlign(display.width() - 1, y, age_buf + 6);
         else
           display.drawTextRightAlign(display.width() - 1, y, age_buf);
-#else
-        display.drawTextRightAlign(display.width() - 1, y, age_buf);
-#endif
         if (hasFix) {
           y += 9;
           display.setColor(UIColor::secondary_txt);
-#ifdef RAK_WISMESHTAP
           display.drawTextLeftAlign(0, y, "Position");
+          display.setColor(UIColor::primary_txt);
+          sprintf(buf, "%.4f %.4f",
+              nmea->getLatitude() / 1000000., nmea->getLongitude() / 1000000.);
+          display.drawTextRightAlign(display.width() - 1, y, buf);
+          y += 9;
+          if (y + 9 < aktionContentCeiling(display)) {
+            display.setColor(UIColor::secondary_txt);
+            display.drawTextLeftAlign(0, y, "Hoehe");
+            display.setColor(UIColor::primary_txt);
+            sprintf(buf, "%.1fm", nmea->getAltitude() / 1000.);
+            display.drawTextRightAlign(display.width() - 1, y, buf);
+          }
+        }
+      }
+      display.setColor(UIColor::title_txt);
+      drawAktionButton(display, gps_state ? HINT_GPS_OFF : HINT_GPS_ON);
+      return gps_state ? 2000 : 5000;
 #else
+      display.setColor(gps_state ? UIColor::corp_blue : UIColor::secondary_txt);
+      display.drawXbm((display.width() - 32) / 2, 14,
+          gps_state ? gps_on : gps_off, 32, 32);
+
+      int y = 47;
+      display.setTextSize(1);
+      if (nmea == NULL) {
+        display.setColor(UIColor::secondary_txt);
+        display.drawTextCentered(display.width() / 2, y, "Can't access GPS");
+      } else if (!gps_state) {
+        display.setColor(UIColor::secondary_txt);
+        display.drawTextCentered(display.width() / 2, y, "OFF");
+      } else {
+        display.setColor(UIColor::secondary_txt);
+        display.drawTextLeftAlign(0, y, "Sats");
+        display.setColor(UIColor::primary_txt);
+        sprintf(buf, "%d", nmea->satellitesCount());
+        display.drawTextRightAlign(display.width() - 1, y, buf);
+        y += 9;
+        display.setColor(UIColor::secondary_txt);
+        display.drawTextLeftAlign(0, y, "Age");
+        display.setColor(UIColor::primary_txt);
+        display.drawTextRightAlign(display.width() - 1, y, age_buf);
+        if (hasFix) {
+          y += 9;
+          display.setColor(UIColor::secondary_txt);
           display.drawTextLeftAlign(0, y, "Pos");
-#endif
           display.setColor(UIColor::primary_txt);
           sprintf(buf, "%.4f %.4f",
               nmea->getLatitude() / 1000000., nmea->getLongitude() / 1000000.);
@@ -788,11 +825,7 @@ public:
           y += 9;
           if (y <= 58) {
             display.setColor(UIColor::secondary_txt);
-#ifdef RAK_WISMESHTAP
-            display.drawTextLeftAlign(0, y, "Hoehe");
-#else
             display.drawTextLeftAlign(0, y, "Alt");
-#endif
             display.setColor(UIColor::primary_txt);
             sprintf(buf, "%.1fm", nmea->getAltitude() / 1000.);
             display.drawTextRightAlign(display.width() - 1, y, buf);
@@ -800,6 +833,7 @@ public:
         }
         return 2000;
       }
+#endif
 #endif
 #if UI_SENSORS_PAGE == 1
     } else if (_page == HomePage::SENSORS) {
@@ -909,10 +943,17 @@ public:
       }
       if (millis() < discovery_req_time + 5000) {
         return 1000; // more frequent updates just after req
-      } else if (count < DISCOVERED_NODES_TABLE_SIZE -1) { // show only 5 sec after last disc
-        y = 10 + 11 * DISCOVERED_NODES_TABLE_SIZE;
-        display.setColor(UIColor::secondary_txt);
-        drawAktionButton(display, display.width() / 2, y, HINT_DISCOVER);
+      } else {
+#ifdef RAK_WISMESHTAP
+        display.setColor(UIColor::title_txt);
+        drawAktionButton(display, HINT_DISCOVER);
+#else
+        if (count < DISCOVERED_NODES_TABLE_SIZE - 1) {
+          y = 10 + 11 * DISCOVERED_NODES_TABLE_SIZE;
+          display.setColor(UIColor::secondary_txt);
+          display.drawTextCentered(display.width() / 2, y, HINT_DISCOVER);
+        }
+#endif
       }
 #endif
 #ifndef UI_NO_HIBERNATE
@@ -922,17 +963,30 @@ public:
       if (_shutdown_init) {
         display.setColor(UIColor::warning_txt);
         display.drawTextCentered(display.width() / 2, 34, "hibernating...");
+#ifdef RAK_WISMESHTAP
+      } else if (_shutdown_armed) {
+        display.setColor(UIColor::warning_txt);
+        display.drawTextCentered(display.width() / 2, 28, "CONFIRM?");
+        display.setColor(UIColor::title_txt);
+        drawAktionButton(display, HINT_AGAIN);
+        return 500;
+      } else {
+        // Title already in status bar ("Hibernate").
+        display.setColor(UIColor::title_txt);
+        drawAktionButton(display, HINT_HIBERNATE);
+#else
       } else if (_shutdown_armed) {
         display.setColor(UIColor::warning_txt);
         display.drawXbm((display.width() - 32) / 2, 14, power_icon, 32, 32);
         display.drawTextCentered(display.width() / 2, 48, "CONFIRM?");
         display.setColor(UIColor::secondary_txt);
-        drawAktionButton(display, display.width() / 2, 58, HINT_AGAIN);
-        return 500; // refresh while armed
+        display.drawTextCentered(display.width() / 2, 58, HINT_AGAIN);
+        return 500;
       } else {
         display.setColor(UIColor::secondary_txt);
         display.drawXbm((display.width() - 32) / 2, 18, power_icon, 32, 32);
-        drawAktionButton(display, display.width() / 2, 64 - 11, HINT_HIBERNATE);
+        display.drawTextCentered(display.width() / 2, 64 - 11, HINT_HIBERNATE);
+#endif
       }
 #endif
     }
@@ -1066,20 +1120,40 @@ public:
       if (lx > 92) return handleInput(KEY_NEXT);
     }
 
-    // Bordered Aktion control is the preferred activate target (same as center KEY_ENTER).
+    // Bordered Aktion control is the page-action tap target (same as KEY_ENTER).
     if (on_aktion && long_enough)
       return handleInput(KEY_ENTER);
 
+#ifdef RAK_WISMESHTAP
+    // TAP: no center-icon activate — only Aktion button (plus Home MSG strip below).
+#ifndef UI_NO_HIBERNATE
+    if (_page == HomePage::SHUTDOWN)
+      return false;
+#endif
+#if ENV_INCLUDE_GPS == 1
+    if (_page == HomePage::GPS) return false;
+#endif
+#ifdef BLE_PIN_CODE
+    if (_page == HomePage::BLUETOOTH) return false;
+#endif
+    if (_page == HomePage::ADVERT) return false;
+#if UI_HAS_TOUCH
+    if (_page == HomePage::CHATS) return false;
+#endif
+#if UI_DISCOVER_SCREEN
+    if (_page == HomePage::DISCOVERY) return false;
+#endif
+#endif
+
 #ifndef UI_NO_HIBERNATE
     if (_page == HomePage::SHUTDOWN) {
-      // Center icon still works for 2-tap confirm; Aktion button handled above.
       if (lx >= 52 && lx <= 76 && ly >= 16 && ly <= 52 && long_enough)
         return handleInput(KEY_ENTER);
       return false;
     }
 #endif
     if (ly >= 12 && ly <= 58) {
-      // Icon pages (BT / Advert / GPS): wider hit box over the 32×32 center icon.
+#ifndef RAK_WISMESHTAP
       bool icon_page = false;
 #ifdef BLE_PIN_CODE
       if (_page == HomePage::BLUETOOTH) icon_page = true;
@@ -1093,6 +1167,11 @@ public:
       const int yhi = icon_page ? 50 : 58;
       if (lx >= clo && lx <= chi && ly <= yhi && long_enough)
         return handleInput(KEY_ENTER);
+#else
+      // Home / Recent / Radio: keep narrow center activate (e.g. open chats).
+      if (lx >= 52 && lx <= 76 && ly <= 50 && long_enough)
+        return handleInput(KEY_ENTER);
+#endif
     }
     return false; // dead zone / too-short center — ignore
   }
