@@ -623,97 +623,64 @@ public:
       display.print(tmp);
 #ifdef BLE_PIN_CODE
     } else if (_page == HomePage::BLUETOOTH) {
+      // Large center icon = toggle control (tap icon / center); no text hint.
       display.setColor(UIColor::corp_blue);
-      display.drawXbm((display.width() - 32) / 2, 18,
+      display.drawXbm((display.width() - 32) / 2, 14,
           _task->isBluetoothEnabled() ? bluetooth_on : bluetooth_off,
           32, 32);
-      display.setColor(UIColor::secondary_txt);
-      display.setTextSize(1);
-      display.drawTextCentered(display.width() / 2, 64 - 11, HINT_TOGGLE);
 #endif
     } else if (_page == HomePage::ADVERT) {
       display.setColor(UIColor::corp_blue);
-      display.drawXbm((display.width() - 32) / 2, 18, advert_icon, 32, 32);
-      display.setColor(UIColor::secondary_txt);
-      display.drawTextCentered(display.width() / 2, 64 - 11, HINT_ADVERT);
+      display.drawXbm((display.width() - 32) / 2, 14, advert_icon, 32, 32);
 #if ENV_INCLUDE_GPS == 1
     } else if (_page == HomePage::GPS) {
+      // Same pattern as BT/Advert: large center toggle icon, status BELOW.
       LocationProvider* nmea = sensors.getLocationProvider();
       char buf[50];
-      int y = 18;
       bool gps_state = _task->getGPSState();
-      bool hw_gps_state = nmea != NULL && nmea->isHardwareEnabled();
-      uint32_t period = nmea != NULL ? nmea->getGpsPeriod() : 0;
-      char fix_buf[20] = "";
       bool hasFix = false;
+      char age_buf[20] = "";
       if (nmea != NULL) {
         uint32_t fix_age = nmea->getLastFixAge();
         if (fix_age == UINT32_MAX) {
 #ifdef RAK_WISMESHTAP
-          strcpy(fix_buf, "kein Fix");
+          strcpy(age_buf, "kein Fix");
 #else
-          strcpy(fix_buf, "no fix");
+          strcpy(age_buf, "no fix");
 #endif
         } else {
 #ifdef RAK_WISMESHTAP
-          formatFixAgeLabel(fix_buf, sizeof(fix_buf), fix_age);
+          formatFixAgeLabel(age_buf, sizeof(age_buf), fix_age);
 #else
-          formatFixAge(fix_buf, sizeof(fix_buf), fix_age);
+          formatFixAge(age_buf, sizeof(age_buf), fix_age);
 #endif
           hasFix = true;
         }
       }
-#ifdef RAK_WISMESHTAP
-      if (nmea != NULL && nmea->hasHardwareEnableState() && gps_state != hw_gps_state) {
-        strcpy(buf, gps_state ? "GPS AUS (hw)" : "GPS AUS (sw)");
-      } else if (!gps_state) {
-        strcpy(buf, "GPS AUS");
-      } else if (period == 0) {
-        strcpy(buf, "GPS EIN");
-      } else {
-        char per[12];
-        formatGpsPeriod(per, sizeof(per), period);
-        snprintf(buf, sizeof(buf), "GPS %s/%s", nmea != NULL && nmea->isActive() ? "EIN" : "Schlaf", per);
-      }
-#else
-      if (nmea != NULL && nmea->hasHardwareEnableState() && gps_state != hw_gps_state) {
-        strcpy(buf, gps_state ? "GPS OFF (hw)" : "GPS OFF (sw)");
-      } else if (!gps_state) {
-        strcpy(buf, "GPS: OFF");
-      } else if (period == 0) {
-        strcpy(buf, "GPS: ON");
-      } else {
-        char per[12];
-        formatGpsPeriod(per, sizeof(per), period);
-        snprintf(buf, sizeof(buf), "GPS %s/%s", nmea != NULL && nmea->isActive() ? "ON" : "sleep", per);
-      }
-#endif
-      display.setColor(UIColor::primary_txt);
-      display.drawTextLeftAlign(0, y, buf);
+
+      display.setColor(gps_state ? UIColor::corp_blue : UIColor::secondary_txt);
+      display.drawXbm((display.width() - 32) / 2, 14,
+          gps_state ? gps_on : gps_off, 32, 32);
+
+      // Status rows under the icon (icon occupies ~y14–46).
+      int y = 47;
+      display.setTextSize(1);
       if (nmea == NULL) {
-        y = y + 12;
         display.setColor(UIColor::secondary_txt);
 #ifdef RAK_WISMESHTAP
-        display.drawTextLeftAlign(0, y, "GPS nicht erreichbar");
+        display.drawTextCentered(display.width() / 2, y, "GPS nicht erreichbar");
 #else
-        display.drawTextLeftAlign(0, y, "Can't access GPS");
+        display.drawTextCentered(display.width() / 2, y, "Can't access GPS");
+#endif
+      } else if (!gps_state) {
+        // Icon shows off — no cryptic enable hint.
+        display.setColor(UIColor::secondary_txt);
+#ifdef RAK_WISMESHTAP
+        display.drawTextCentered(display.width() / 2, y, "AUS");
+#else
+        display.drawTextCentered(display.width() / 2, y, "OFF");
 #endif
       } else {
-        display.setColor(UIColor::primary_txt);
-        display.drawTextRightAlign(display.width()-1, y, fix_buf);
-        y = y + 12;
-        if (!gps_state) {
-          display.setColor(UIColor::secondary_txt);
-          display.drawTextCentered(display.width() / 2, y, HINT_ENABLE);
-          y = y + 12;
-#ifdef RAK_WISMESHTAP
-          display.drawTextCentered(display.width() / 2, y, "(standard: aus)");
-#else
-          display.drawTextCentered(display.width() / 2, y, "(off by default)");
-#endif
-          return 2000;
-        }
-        // Data rows first — no cryptic mid-page "toggle: tap".
         display.setColor(UIColor::secondary_txt);
 #ifdef RAK_WISMESHTAP
         display.drawTextLeftAlign(0, y, "Satelliten");
@@ -722,9 +689,26 @@ public:
 #endif
         display.setColor(UIColor::primary_txt);
         sprintf(buf, "%d", nmea->satellitesCount());
-        display.drawTextRightAlign(display.width()-1, y, buf);
-        y = y + 12;
+        display.drawTextRightAlign(display.width() - 1, y, buf);
+        y += 9;
+        display.setColor(UIColor::secondary_txt);
+#ifdef RAK_WISMESHTAP
+        display.drawTextLeftAlign(0, y, "Alter");
+#else
+        display.drawTextLeftAlign(0, y, "Age");
+#endif
+        display.setColor(UIColor::primary_txt);
+        // age_buf may already be "Alter Xs" on TAP — show value only then
+#ifdef RAK_WISMESHTAP
+        if (strncmp(age_buf, "Alter ", 6) == 0)
+          display.drawTextRightAlign(display.width() - 1, y, age_buf + 6);
+        else
+          display.drawTextRightAlign(display.width() - 1, y, age_buf);
+#else
+        display.drawTextRightAlign(display.width() - 1, y, age_buf);
+#endif
         if (hasFix) {
+          y += 9;
           display.setColor(UIColor::secondary_txt);
 #ifdef RAK_WISMESHTAP
           display.drawTextLeftAlign(0, y, "Position");
@@ -733,25 +717,22 @@ public:
 #endif
           display.setColor(UIColor::primary_txt);
           sprintf(buf, "%.4f %.4f",
-            nmea->getLatitude()/1000000., nmea->getLongitude()/1000000.);
-          display.drawTextRightAlign(display.width()-1, y, buf);
-          y = y + 12;
-          display.setColor(UIColor::secondary_txt);
+              nmea->getLatitude() / 1000000., nmea->getLongitude() / 1000000.);
+          display.drawTextRightAlign(display.width() - 1, y, buf);
+          y += 9;
+          if (y <= 58) {
+            display.setColor(UIColor::secondary_txt);
 #ifdef RAK_WISMESHTAP
-          display.drawTextLeftAlign(0, y, "Hoehe");
+            display.drawTextLeftAlign(0, y, "Hoehe");
 #else
-          display.drawTextLeftAlign(0, y, "Alt");
+            display.drawTextLeftAlign(0, y, "Alt");
 #endif
-          display.setColor(UIColor::primary_txt);
-          sprintf(buf, "%.1fm", nmea->getAltitude()/1000.);
-          display.drawTextRightAlign(display.width()-1, y, buf);
-          y = y + 12;
+            display.setColor(UIColor::primary_txt);
+            sprintf(buf, "%.1fm", nmea->getAltitude() / 1000.);
+            display.drawTextRightAlign(display.width() - 1, y, buf);
+          }
         }
-        // One short action line at the bottom (not between data rows).
-        if (y <= 52) {
-          display.setColor(UIColor::secondary_txt);
-          display.drawTextCentered(display.width() / 2, y, HINT_TOGGLE);
-        }
+        return 2000;
       }
 #endif
 #if UI_SENSORS_PAGE == 1
@@ -1036,8 +1017,20 @@ public:
     }
 #endif
     if (ly >= 12 && ly <= 58) {
-      // Narrow center activate — deliberate release hold
-      if (lx >= 52 && lx <= 76 && long_enough) return handleInput(KEY_ENTER);
+      // Icon pages (BT / Advert / GPS): wider hit box over the 32×32 center icon.
+      bool icon_page = false;
+#ifdef BLE_PIN_CODE
+      if (_page == HomePage::BLUETOOTH) icon_page = true;
+#endif
+      if (_page == HomePage::ADVERT) icon_page = true;
+#if ENV_INCLUDE_GPS == 1
+      if (_page == HomePage::GPS) icon_page = true;
+#endif
+      const int clo = icon_page ? 40 : 52;
+      const int chi = icon_page ? 88 : 76;
+      const int yhi = icon_page ? 50 : 58;
+      if (lx >= clo && lx <= chi && ly <= yhi && long_enough)
+        return handleInput(KEY_ENTER);
     }
     return false; // dead zone / too-short center — ignore
   }
