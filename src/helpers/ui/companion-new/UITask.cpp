@@ -633,14 +633,22 @@ public:
           display.drawTextCentered(display.width() / 2, 32, tmp);
         #endif
         if (_task->hasConnection()) {
+#ifdef RAK_WISMESHTAP
+          display.setColor(UIColor::primary_txt);
+#else
           display.setColor(UIColor::warning_txt);
+#endif
           display.setTextSize(1);
           if (_node_prefs->ui_show_clock)
             display.drawTextCentered(display.width() / 2, 110, "< Connected >");
           else
             display.drawTextCentered(display.width() / 2, 43, "< Connected >");
         } else if (_task->getBLEPin() != 0) { // BT pin
+#ifdef RAK_WISMESHTAP
+          display.setColor(UIColor::primary_txt);
+#else
           display.setColor(UIColor::warning_txt);
+#endif
           sprintf(tmp, "Pin:%lu", (unsigned long)_task->getBLEPin());
           if (_node_prefs->ui_show_clock) {
             display.setTextSize(1);
