@@ -885,19 +885,7 @@ public:
       clearShutdownArmed();
 #endif
       _page = (_page + 1) % HomePage::Count;
-      if (_page == HomePage::RECENT) {
-        _task->showAlert("Recent adverts", 800);
-      }
-#if UI_HAS_TOUCH
-      if (_page == HomePage::CHATS) {
-        _task->showAlert("On-device chats", 800);
-      }
-#endif
-#if UI_DISCOVER_SCREEN
-      if (_page == HomePage::DISCOVERY) {
-        _task->showAlert("Repeater disc", 800);
-      }
-#endif
+      // No page-entry alert splash — open directly into content.
       return true;
     }
 #if UI_HAS_TOUCH
