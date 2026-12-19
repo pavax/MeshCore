@@ -3,7 +3,7 @@
 #include <string.h>
 #include <ctype.h>
 
-// Compact 4x11 layout (logical OLED coords). Last column = actions.
+// Compact 4x11 layout. Last column = actions.
 static const char LAYOUT_LO[4][12] = {
   {'1','2','3','4','5','6','7','8','9','0','\b'},
   {'q','w','e','r','t','y','u','i','o','p','\n'},
@@ -27,6 +27,13 @@ void VirtualKeyboard::begin(const char* seed, const char* header) {
   _shift = false;
   _sel_r = 2;
   _sel_c = 5;
+#ifdef RAK_WISMESHTAP
+  _canvas_w = 320;
+  _canvas_h = 240;
+#else
+  _canvas_w = 128;
+  _canvas_h = 64;
+#endif
 }
 
 void VirtualKeyboard::setText(const char* s) {
@@ -44,15 +51,18 @@ char VirtualKeyboard::layoutChar(int r, int c) const {
   return _shift ? LAYOUT_UP[r][c] : LAYOUT_LO[r][c];
 }
 
+int VirtualKeyboard::headerH() const {
+  return (_canvas_h > 64) ? 48 : 16;
+}
+
 void VirtualKeyboard::keyRect(int r, int c, int& x, int& y, int& w, int& h) const {
-  // Input area occupies y 0..15; keys fill remaining height.
-  const int start_y = 16;
-  const int key_h = (64 - start_y) / ROWS; // 12
-  const int key_w = 128 / COLS;            // 11 (last col slightly wider via leftover)
+  const int start_y = headerH();
+  const int key_h = (_canvas_h - start_y) / ROWS;
+  const int key_w = _canvas_w / COLS;
   x = c * key_w;
   y = start_y + r * key_h;
-  w = (c == COLS - 1) ? (128 - x) : key_w;
-  h = key_h;
+  w = (c == COLS - 1) ? (_canvas_w - x) : key_w;
+  h = (r == ROWS - 1) ? (_canvas_h - y) : key_h;
 }
 
 bool VirtualKeyboard::hitTest(int16_t lx, int16_t ly, int& r, int& c) const {
@@ -79,17 +89,26 @@ void VirtualKeyboard::backspace() {
 }
 
 void VirtualKeyboard::draw(DisplayDriver& display) {
+  if (display.width() > 0) _canvas_w = display.width();
+  if (display.height() > 0) _canvas_h = display.height();
+
+  const int hdr = headerH();
+  const bool native = _canvas_h > 64;
   display.setColor(UIColor::title_bkg);
-  display.fillRect(0, 0, display.width(), 16);
+  display.fillRect(0, 0, display.width(), hdr);
   display.setColor(UIColor::title_txt);
   display.setTextSize(1);
-  display.setCursor(0, 0);
+  display.setCursor(native ? 4 : 0, native ? 4 : 0);
   if (_header[0]) display.print(_header);
-  display.setCursor(0, 8);
-  display.print(_buf);
-  // caret
-  int tw = display.getTextWidth(_buf);
-  display.fillRect(tw + 1, 8, 1, 7);
+  const int text_y = native ? 26 : 8;
+  display.setCursor(native ? 4 : 0, text_y);
+  char shown[MAX_LEN + 1];
+  display.translateUTF8ToBlocks(shown, _buf, sizeof(shown));
+  display.drawTextEllipsized(native ? 4 : 0, text_y, display.width() - (native ? 10 : 2), shown);
+  int tw = display.getTextWidth(shown);
+  const int max_tw = display.width() - (native ? 10 : 2);
+  if (tw > max_tw) tw = max_tw;
+  display.fillRect((native ? 4 : 0) + tw + 1, text_y, native ? 2 : 1, native ? 16 : 7);
 
   for (int r = 0; r < ROWS; r++) {
     for (int c = 0; c < COLS; c++) {
@@ -106,7 +125,8 @@ void VirtualKeyboard::draw(DisplayDriver& display) {
       else if (ch == ' ') strcpy(label, "_");
       else { label[0] = ch; label[1] = 0; }
       int lw = display.getTextWidth(label);
-      display.setCursor(x + (w - lw) / 2, y + (h > 8 ? 2 : 1));
+      const int label_y = y + (h > 20 ? (h - 16) / 2 : (h > 8 ? 2 : 1));
+      display.setCursor(x + (w - lw) / 2, label_y);
       display.setColor(UIColor::primary_txt);
       display.print(label);
     }
@@ -117,7 +137,7 @@ bool VirtualKeyboard::handleTap(int16_t lx, int16_t ly, Action& action, char& ou
   action = None;
   out_ch = 0;
   // Tap header/input area toggles shift
-  if (ly < 16) {
+  if (ly < headerH()) {
     _shift = !_shift;
     return true;
   }

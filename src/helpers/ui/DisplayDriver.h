@@ -22,6 +22,11 @@ public:
   int width() const { return _w; }
   int height() const { return _h; }
 
+  // TAP ST7789: switch a frame between the stretched 128×64 grid and native
+  // panel pixels (320×240). Other drivers ignore this.
+  virtual void setNativePixels(bool enabled) { (void)enabled; }
+  virtual bool usesNativePixels() const { return false; }
+
   virtual bool isOn() = 0;
   virtual bool isEink() { return false; } // default to non-eink, override in eink drivers
   virtual void forceFullRefresh() {} // next refresh will be full for eink

@@ -2135,7 +2135,16 @@ void UITask::loop() {
   // Always poll (retryIfNeeded inside). Do not gate on isReady — begin can race the rail.
   if (c == 0 && _display != NULL) {
     int16_t lx, ly;
-    if (tap_touch.pollLogical(lx, ly)) {
+#ifdef RAK_WISMESHTAP
+    // Chat list/thread/keyboard (and name edit) use native 320×240 pixels.
+    const bool native_ui = (curr == chats_list || curr == chat_thread ||
+                            curr == chat_compose || curr == name_edit);
+    const bool tapped = native_ui ? tap_touch.pollPhysical(lx, ly)
+                                  : tap_touch.pollLogical(lx, ly);
+#else
+    const bool tapped = tap_touch.pollLogical(lx, ly);
+#endif
+    if (tapped) {
       if (!_display->isOn()) {
         _display->turnOn(_node_prefs->ui_max_partial);
         _next_refresh = 0;
@@ -2214,6 +2223,11 @@ void UITask::loop() {
 
   if (_display != NULL && _display->isOn()) {
     if (millis() >= _next_refresh && curr) {
+#if defined(RAK_WISMESHTAP) && defined(UI_HAS_TOUCH) && UI_HAS_TOUCH
+      const bool native_ui = (curr == chats_list || curr == chat_thread ||
+                              curr == chat_compose || curr == name_edit);
+      _display->setNativePixels(native_ui);
+#endif
       _display->startFrame();
       int delay_millis = curr->render(*_display);
       if (millis() < _alert_expiry) {  // render alert popup
@@ -2230,6 +2244,9 @@ void UITask::loop() {
         _next_refresh = millis() + delay_millis;
       }
       _display->endFrame();
+#ifdef RAK_WISMESHTAP
+      _display->setNativePixels(false);
+#endif
 #ifdef RAK_WISMESHTAP
       if (curr == home) {
         ((HomeScreen*)home)->scheduleNextChargeBreath();
@@ -2276,6 +2293,9 @@ void UITask::loop() {
     if (milliVolts > 0 && milliVolts < AUTO_SHUTDOWN_MILLIVOLTS) {
       if(!board.isExternalPowered()) {
         if (_display != NULL) {
+#ifdef RAK_WISMESHTAP
+          _display->setNativePixels(false);
+#endif
           _display->startFrame();
           _display->setTextSize(2);
           _display->setColor(UIColor::warning_txt);

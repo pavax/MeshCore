@@ -9,8 +9,16 @@
 class ST7789Display : public DisplayDriver {
   ST7789Spi display;
   bool _isOn;
+  bool _native = false;
   uint16_t _color;
   int _x=0, _y=0;
+
+  float scaleX() const;
+  float scaleY() const;
+  int mapX(int x) const;
+  int mapY(int y) const;
+  int mapW(int w) const;
+  int mapH(int h) const;
 
   bool i2c_probe(TwoWire& wire, uint8_t addr);
 public:
@@ -26,6 +34,9 @@ public:
   ST7789Display() : DisplayDriver(128, 64), display(&SPI1, PIN_TFT_RST, PIN_TFT_DC, PIN_TFT_CS, GEOMETRY_RAWMODE, 240, 135) {_isOn = false;}
 #endif
   bool begin();
+
+  void setNativePixels(bool enabled) override;
+  bool usesNativePixels() const override { return _native; }
 
   bool isOn() override { return _isOn; }
   void turnOn() override;
