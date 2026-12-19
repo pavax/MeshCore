@@ -1357,7 +1357,7 @@ public:
   bool handleTap(int16_t lx, int16_t ly) override {
     // L/R: driver fires on edge release / horiz swipe (hold=0). Center/title: short release hold.
     // Hibernate still needs a second center tap (2-tap confirm), not a longer hold.
-    const uint16_t CENTER_HOLD_MS = 42;
+    const uint16_t CENTER_HOLD_MS = 10;
     const bool long_enough = tap_touch.lastHoldMs() >= CENTER_HOLD_MS;
 
     // Title → name editor (treat like activate — needs deliberate hold)
