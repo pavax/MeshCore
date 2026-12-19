@@ -646,17 +646,22 @@ public:
 #endif
 
     // Page dots just under the title strip (TAP: UI_TITLE_H=9 / UI_DOTS_Y=10).
-    if (UIColor::title_bkg == UIColor::window_bkg) {
-      display.setColor(UIColor::title_txt);
-    } else {
-      display.setColor(UIColor::title_bkg);
-    }
+    // Selected: same as before (white on black TAP). Idle: light gray so they stay visible.
+    const ColorVal selected_dot =
+        (UIColor::title_bkg == UIColor::window_bkg) ? UIColor::title_txt : UIColor::title_bkg;
+#ifdef RAK_WISMESHTAP
+    const ColorVal idle_dot = UIColor::secondary_txt;  // RGB565 0xAD55
+#else
+    const ColorVal idle_dot = selected_dot;
+#endif
     int y = UI_DOTS_Y;
     int x = display.width() / 2 - 5 * (HomePage::Count-1);
     for (uint8_t i = 0; i < HomePage::Count; i++, x += 10) {
       if (i == _page) {
+        display.setColor(selected_dot);
         display.fillRect(x-1, y-1, 4, 4);
       } else {
+        display.setColor(idle_dot);
         display.fillRect(x, y, 2, 2);
       }
     }
