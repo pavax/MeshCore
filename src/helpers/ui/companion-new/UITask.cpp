@@ -1098,7 +1098,6 @@ public:
         if (y_icon < band_top) y_icon = band_top;
         display.setColor(UIColor::warning_txt);
         display.drawXbm((display.width() - icon_sz) / 2, y_icon, power_icon, icon_sz, icon_sz);
-        display.drawTextCentered(display.width() / 2, band_bot - 2, "CONFIRM?");
         display.setColor(UIColor::title_txt);
         drawAktionButton(display, HINT_AGAIN);
         return 500;
@@ -1112,9 +1111,6 @@ public:
         if (y_icon < band_top) y_icon = band_top;
         display.setColor(UIColor::corp_blue);
         display.drawXbm((display.width() - icon_sz) / 2, y_icon, power_icon, icon_sz, icon_sz);
-        // Wake hint above Aktion (housing power button = PIN_USER_BTN).
-        display.setColor(UIColor::secondary_txt);
-        display.drawTextCentered(display.width() / 2, band_bot - 2, "Power-Taste weckt");
         display.setColor(UIColor::title_txt);
         drawAktionButton(display, HINT_HIBERNATE);
 #else
@@ -1230,7 +1226,7 @@ public:
       if (!_shutdown_armed) {
         _shutdown_armed = true;
         _shutdown_armed_ms = millis();
-        _task->showAlert("Tap again to hibernate", 2000);
+        _task->showAlert("Nochmals bestätigen", 2000);
         return true;
       }
       if ((millis() - _shutdown_armed_ms) < 250) {
@@ -1542,11 +1538,7 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
   chat_thread = new ChatThreadScreen(this);
   chat_compose = new ChatComposeScreen(this);
   // FT6336U: lock to one bus; rate-limited poll (no INT — SoftDevice/NFC pin).
-  if (tap_touch.begin(SCREEN_TOUCH_INT, FT6336_I2C_ADDR)) {
-    char msg[28];
-    snprintf(msg, sizeof(msg), "Touch OK (I2C%d)", (int)tap_touch.busId());
-    showAlert(msg, 1200);
-  } else {
+  if (!tap_touch.begin(SCREEN_TOUCH_INT, FT6336_I2C_ADDR)) {
     showAlert("Touch not found", 1500);
   }
 #else
