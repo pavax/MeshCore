@@ -18,7 +18,7 @@ int ChatsListScreen::render(DisplayDriver& display) {
   int n = store.listCount();
 
   display.setColor(UIColor::title_bkg);
-  display.fillRect(0, 0, display.width(), 12);
+  display.fillRect(0, 0, display.width(), UI_TITLE_H);
   display.setColor(UIColor::title_txt);
   display.setTextSize(1);
   // Left = Zurück (back), center = Chats, right = count
@@ -41,6 +41,7 @@ int ChatsListScreen::render(DisplayDriver& display) {
 
   const int row_h = 12;
   const int visible = 4;
+  const int list_y0 = UI_TITLE_H + 2;
   if (_sel < _scroll) _scroll = _sel;
   if (_sel >= _scroll + visible) _scroll = _sel - visible + 1;
 
@@ -49,7 +50,7 @@ int ChatsListScreen::render(DisplayDriver& display) {
     if (i >= n) break;
     const ChatListEntry* e = store.listEntry(i);
     if (!e) break;
-    int y = 14 + row * row_h;
+    int y = list_y0 + row * row_h;
     bool selected = (i == _sel);
     if (selected) {
       display.setColor(UIColor::title_bkg);
@@ -100,7 +101,7 @@ bool ChatsListScreen::handleInput(char c) {
 }
 
 bool ChatsListScreen::handleTap(int16_t lx, int16_t ly) {
-  if (ly < 12) {
+  if (ly < UI_TITLE_H) {
     // Zurück / title bar → home
     _task->gotoHomeScreen();
     return true;
@@ -115,8 +116,9 @@ bool ChatsListScreen::handleTap(int16_t lx, int16_t ly) {
 
   const int row_h = 12;
   const int visible = 4;
-  if (ly >= 14 && ly < 14 + visible * row_h) {
-    int row = (ly - 14) / row_h;
+  const int list_y0 = UI_TITLE_H + 2;
+  if (ly >= list_y0 && ly < list_y0 + visible * row_h) {
+    int row = (ly - list_y0) / row_h;
     int i = _scroll + row;
     if (i >= 0 && i < n) {
       _sel = i;
@@ -149,7 +151,7 @@ int ChatThreadScreen::render(DisplayDriver& display) {
   int n = _task->chatStore().collectThread(_kind, _pubkey, _channel_idx, buf, UI_CHAT_HISTORY);
 
   display.setColor(UIColor::title_bkg);
-  display.fillRect(0, 0, display.width(), 12);
+  display.fillRect(0, 0, display.width(), UI_TITLE_H);
   display.setColor(UIColor::title_txt);
   display.setTextSize(1);
   char title[36];
@@ -178,7 +180,7 @@ int ChatThreadScreen::render(DisplayDriver& display) {
   int end = start + visible;
   if (end > n) end = n;
 
-  int y = 14;
+  int y = UI_TITLE_H + 2;
   for (int i = end - 1; i >= start; i--) {
     const ChatMsg& m = buf[i];
     char line[64];
@@ -222,7 +224,7 @@ bool ChatThreadScreen::handleInput(char c) {
 }
 
 bool ChatThreadScreen::handleTap(int16_t lx, int16_t ly) {
-  if (ly < 12) {
+  if (ly < UI_TITLE_H) {
     if (lx > 90) {
       _task->openChatCompose();
       return true;

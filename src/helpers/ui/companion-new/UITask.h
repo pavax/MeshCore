@@ -34,6 +34,24 @@
   #define UI_DISCOVER_SCREEN  1
 #endif
 
+// Title strip + page-dot row (logical 128×64). TAP tightens the empty lower
+// half of the old 12-row bar so dots sit closer under name/icons.
+#ifdef RAK_WISMESHTAP
+  #ifndef UI_TITLE_H
+    #define UI_TITLE_H  9
+  #endif
+  #ifndef UI_DOTS_Y
+    #define UI_DOTS_Y   10
+  #endif
+#else
+  #ifndef UI_TITLE_H
+    #define UI_TITLE_H  12
+  #endif
+  #ifndef UI_DOTS_Y
+    #define UI_DOTS_Y   14
+  #endif
+#endif
+
 #if UI_DISCOVER_SCREEN
   #ifdef UI_RECENT_LIST_SIZE
     #define DISCOVERED_NODES_TABLE_SIZE UI_RECENT_LIST_SIZE
