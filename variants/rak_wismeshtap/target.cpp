@@ -10,7 +10,12 @@ RAK4631Board board;
 
 #ifdef DISPLAY_CLASS
   DISPLAY_CLASS display;
+#ifdef RAK_WISMESHTAP
+  // Hold 5 s to hibernate (SYSTEMOFF). Shorter holds stay a click / page step.
+  MomentaryButton user_btn(PIN_USER_BTN, 5000, true, true);
+#else
   MomentaryButton user_btn(PIN_USER_BTN, 1000, true, true);
+#endif
 
   #if defined(PIN_USER_BTN_ANA)
   MomentaryButton analog_btn(PIN_USER_BTN_ANA, 1000, 20);
