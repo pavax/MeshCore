@@ -241,7 +241,14 @@ class HomeScreen : public UIScreen {
     const int bh = AKTION_H;
     const int mid_x = display.width() / 2;
     const int by = display.height() - bh;  // flush bottom
-    const int y = by + 1;                 // text baseline inside one-line rect
+    // ST7789 size-1 = ArialMT_Plain_16 (16 px). Logical height ≈ 16/SCALE_Y (~4 on TAP).
+#ifdef DISPLAY_SCALE_Y
+    const int text_h = (int)((16.f / DISPLAY_SCALE_Y) + 0.5f);
+#else
+    const int text_h = 8;
+#endif
+    int y = by + (bh - (text_h > 0 ? text_h : 1)) / 2;
+    if (y < by) y = by;
     const int bx = mid_x - bw / 2;
     display.drawRect(bx, by, bw, bh);
     display.drawTextCentered(mid_x, y, label);
