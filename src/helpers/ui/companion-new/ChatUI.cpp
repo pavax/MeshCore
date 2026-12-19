@@ -7,11 +7,14 @@
 
 #ifdef RAK_WISMESHTAP
 static const int CHAT_TITLE_H = 32;
-static const int CHAT_LIST_ROW_H = 24;
+static const int CHAT_LIST_ROW_H = 44;
 static const int CHAT_THREAD_ROW_H = 22;
 static const int CHAT_LIST_Y0 = CHAT_TITLE_H + 4;
 static const int CHAT_SIDE_L = 48;
 static const int CHAT_SIDE_R = 272;
+// Same bottom Aktion band as the other TAP pages, sized for native pixels.
+static const int CHAT_BTN_H = 36;
+static const int CHAT_BTN_BAND = 44;
 #else
 static const int CHAT_TITLE_H = UI_TITLE_H;
 static const int CHAT_LIST_ROW_H = 12;
@@ -19,10 +22,149 @@ static const int CHAT_THREAD_ROW_H = 11;
 static const int CHAT_LIST_Y0 = UI_TITLE_H + 2;
 #endif
 
+static int chatListBottom(int height) {
+#ifdef RAK_WISMESHTAP
+  return height - CHAT_BTN_BAND;
+#else
+  return height;
+#endif
+}
+
 static int chatVisibleRows(int height, int row_h) {
   int vis = (height - CHAT_LIST_Y0) / row_h;
   return vis < 1 ? 1 : vis;
 }
+
+static const int CHAT_LINE_H = 19;  // ArialMT_Plain_16 glyph height
+
+// Count wrapped lines for text drawn at the current font, without painting.
+static int wrappedLineCount(DisplayDriver& display, const char* text, int max_w) {
+  if (!text || !text[0] || max_w <= 0) return 1;
+  int lines = 1;
+  int line_w = 0;
+  const char* p = text;
+  while (*p) {
+    if (*p == '\n') {
+      lines++;
+      line_w = 0;
+      p++;
+      continue;
+    }
+    const char* word = p;
+    while (*p && *p != ' ' && *p != '\n') p++;
+    char piece[UI_CHAT_MSG_LEN + 1];
+    int len = (int)(p - word);
+    if (len > UI_CHAT_MSG_LEN) len = UI_CHAT_MSG_LEN;
+    memcpy(piece, word, len);
+    piece[len] = 0;
+    int ww = display.getTextWidth(piece);
+    int space_w = (line_w > 0) ? display.getTextWidth(" ") : 0;
+    // A single word wider than the panel wraps by character, matching printWordWrap.
+    if (ww > max_w) {
+      if (line_w > 0) {
+        lines++;
+        line_w = 0;
+      }
+      for (int i = 0; piece[i]; i++) {
+        char one[2] = { piece[i], 0 };
+        int cw = display.getTextWidth(one);
+        if (line_w > 0 && line_w + cw > max_w) {
+          lines++;
+          line_w = cw;
+        } else {
+          line_w += cw;
+        }
+      }
+    } else if (line_w > 0 && line_w + space_w + ww > max_w) {
+      lines++;
+      line_w = ww;
+    } else {
+      line_w += space_w + ww;
+    }
+    if (*p == ' ') p++;
+  }
+  return lines;
+}
+
+static void threadSenderAndBody(UITask* task, const ChatMsg& m,
+                                char* sender, size_t sender_sz, const char*& body) {
+  body = m.text;
+  sender[0] = 0;
+  if (m.kind == CHAT_KIND_CHANNEL) {
+    const char* sep = strstr(m.text, ": ");
+    if (sep && sep != m.text) {
+      size_t n = (size_t)(sep - m.text);
+      if (n >= sender_sz) n = sender_sz - 1;
+      memcpy(sender, m.text, n);
+      sender[n] = 0;
+      body = sep + 2;
+      return;
+    }
+  }
+  if (m.outgoing) {
+    NodePrefs* prefs = task ? task->getNodePrefs() : nullptr;
+    const char* me = (prefs && prefs->node_name[0]) ? prefs->node_name : "Ich";
+    strncpy(sender, me, sender_sz - 1);
+    sender[sender_sz - 1] = 0;
+    return;
+  }
+  strncpy(sender, m.name[0] ? m.name : "?", sender_sz - 1);
+  sender[sender_sz - 1] = 0;
+}
+
+static int threadBlockHeight(DisplayDriver& display, UITask* task, const ChatMsg& m, int text_w) {
+  char sender[32];
+  const char* body = m.text;
+  threadSenderAndBody(task, m, sender, sizeof(sender), body);
+  char filtered[UI_CHAT_MSG_LEN + 1];
+  display.translateUTF8ToBlocks(filtered, body, sizeof(filtered));
+  int lines = 1 + wrappedLineCount(display, filtered, text_w);
+  return lines * CHAT_LINE_H + 6;
+}
+
+#ifdef RAK_WISMESHTAP
+struct ChatBtn {
+  int x, y, w, h;
+};
+
+static void chatBottomButtons(int width, int height, ChatBtn& back, ChatBtn& action) {
+  const int gap = 12;
+  const int margin = 8;
+  const int bw = (width - margin * 2 - gap) / 2;
+  back.x = margin;
+  back.y = height - CHAT_BTN_H - 4;
+  back.w = bw;
+  back.h = CHAT_BTN_H;
+  action.x = margin + bw + gap;
+  action.y = back.y;
+  action.w = width - margin - action.x;
+  action.h = CHAT_BTN_H;
+}
+
+static bool chatBtnHit(const ChatBtn& b, int16_t x, int16_t y) {
+  return x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
+}
+
+static void drawChatBtn(DisplayDriver& display, const ChatBtn& b, const char* label) {
+  display.setTextSize(1);
+  display.setColor(UIColor::title_txt);
+  display.drawRect(b.x, b.y, b.w, b.h);
+  const int tw = display.getTextWidth(label);
+  display.setCursor(b.x + (b.w - tw) / 2, b.y + (b.h - 16) / 2);
+  display.print(label);
+}
+
+static void drawChatBottomButtons(DisplayDriver& display, const char* action_label) {
+  ChatBtn back_btn, action_btn;
+  chatBottomButtons(display.width(), display.height(), back_btn, action_btn);
+  char back_lbl[16];
+  display.translateUTF8ToBlocks(back_lbl, "Zurück", sizeof(back_lbl));
+  char action_lbl[16];
+  display.translateUTF8ToBlocks(action_lbl, action_label, sizeof(action_lbl));
+  drawChatBtn(display, back_btn, back_lbl);
+  drawChatBtn(display, action_btn, action_lbl);
+}
+#endif
 
 // Right-edge scroll track + thumb (same affordance as Discover/Recent).
 static void drawListScrollCue(DisplayDriver& display, int list_y0, int list_bottom,
@@ -69,16 +211,15 @@ int ChatsListScreen::render(DisplayDriver& display) {
   display.fillRect(0, 0, display.width(), title_h);
   display.setColor(UIColor::title_txt);
   display.setTextSize(1);
-  // Left = Zurück (back), center = Chats, right = count
-  char back_lbl[16];
-  display.translateUTF8ToBlocks(back_lbl, "Zurück", sizeof(back_lbl));
-  display.setCursor(4, text_y);
-  display.print(back_lbl);
   display.drawTextCentered(display.width() / 2, text_y, "Chats");
   char tmp[16];
   snprintf(tmp, sizeof(tmp), "%d", n);
   display.setCursor(display.width() - display.getTextWidth(tmp) - 6, text_y);
   display.print(tmp);
+
+#ifdef RAK_WISMESHTAP
+  drawChatBottomButtons(display, "Öffnen");
+#endif
 
   if (n == 0) {
     display.setColor(UIColor::secondary_txt);
@@ -88,7 +229,7 @@ int ChatsListScreen::render(DisplayDriver& display) {
   }
 
   const int row_h = CHAT_LIST_ROW_H;
-  const int visible = chatVisibleRows(display.height(), row_h);
+  const int visible = chatVisibleRows(chatListBottom(display.height()), row_h);
   const int list_y0 = CHAT_LIST_Y0;
   if (_sel < _scroll) _scroll = _sel;
   if (_sel >= _scroll + visible) _scroll = _sel - visible + 1;
@@ -119,10 +260,16 @@ int ChatsListScreen::render(DisplayDriver& display) {
     }
     char filtered[40];
     display.translateUTF8ToBlocks(filtered, label, sizeof(filtered));
+#ifdef RAK_WISMESHTAP
+    display.setTextSize(2);
+    const int text_row_y = y + (row_h - 28) / 2;
+#else
     const int text_row_y = y + ((row_h > 16) ? 3 : 0);
-    display.drawTextEllipsized(4, text_row_y, display.width() - 8 - scroll_gutter, filtered);
+#endif
+    display.drawTextEllipsized(8, text_row_y, display.width() - 16 - scroll_gutter, filtered);
   }
 
+  display.setTextSize(1);
   drawListScrollCue(display, list_y0, list_y0 + visible * row_h, _scroll, visible, n);
   return 500;
 }
@@ -161,8 +308,18 @@ bool ChatsListScreen::handleInput(char c) {
 }
 
 bool ChatsListScreen::handleTap(int16_t lx, int16_t ly) {
+#ifdef RAK_WISMESHTAP
+  ChatBtn back_btn, open_btn;
+  chatBottomButtons(320, 240, back_btn, open_btn);
+  if (chatBtnHit(back_btn, lx, ly)) {
+    _task->gotoHomeScreen();
+    return true;
+  }
+  if (chatBtnHit(open_btn, lx, ly)) {
+    return handleInput(KEY_ENTER);
+  }
+#endif
   if (ly < CHAT_TITLE_H) {
-    // Zurück / title bar → home
     _task->gotoHomeScreen();
     return true;
   }
@@ -181,7 +338,7 @@ bool ChatsListScreen::handleTap(int16_t lx, int16_t ly) {
 #endif
 
   const int row_h = CHAT_LIST_ROW_H;
-  const int visible = chatVisibleRows(screen_h, row_h);
+  const int visible = chatVisibleRows(chatListBottom(screen_h), row_h);
   const int list_y0 = CHAT_LIST_Y0;
   if (ly >= list_y0 && ly < list_y0 + visible * row_h) {
     int row = (ly - list_y0) / row_h;
@@ -191,11 +348,6 @@ bool ChatsListScreen::handleTap(int16_t lx, int16_t ly) {
       return handleInput(KEY_ENTER);
     }
   }
-#ifdef RAK_WISMESHTAP
-  if (ly >= 220) return handleInput(KEY_ENTER);
-#else
-  if (ly >= 56) return handleInput(KEY_ENTER);
-#endif
   return false;
 }
 
@@ -229,50 +381,71 @@ int ChatThreadScreen::render(DisplayDriver& display) {
   snprintf(title, sizeof(title), "%s%s", (_kind == CHAT_KIND_CHANNEL) ? "#" : "", _name);
   char filtered[36];
   display.translateUTF8ToBlocks(filtered, title, sizeof(filtered));
-  display.drawTextEllipsized(4, text_y, display.width() - 72, filtered);
-  display.setCursor(display.width() - display.getTextWidth("write") - 6, text_y);
-  display.print("write");
+  display.drawTextEllipsized(4, text_y, display.width() - 8, filtered);
+
+#ifdef RAK_WISMESHTAP
+  drawChatBottomButtons(display, "Schreiben");
+#endif
 
   if (n == 0) {
     display.setColor(UIColor::secondary_txt);
     display.drawTextCentered(display.width() / 2, display.height() / 2 - 12, "No messages");
-    display.drawTextCentered(display.width() / 2, display.height() / 2 + 10, "tap write");
+    display.drawTextCentered(display.width() / 2, display.height() / 2 + 10, "Schreiben");
     return 800;
   }
 
-  const int row_h = CHAT_THREAD_ROW_H;
-  const int visible = chatVisibleRows(display.height(), row_h);
   const int list_y0 = CHAT_LIST_Y0;
-  int max_scroll = (n > visible) ? (n - visible) : 0;
-  if (_scroll > max_scroll) _scroll = max_scroll;
-  if (_scroll < 0) _scroll = 0;
-  const bool scrollable = n > visible;
-  const int scroll_gutter = scrollable ? 8 : 0;
+  const int content_bottom = chatListBottom(display.height());
+  const int content_h = content_bottom - list_y0;
+  const int text_w = display.width() - 16;
+  display.setTextSize(1);
 
-  // buf[0] = newest. Prefer chat style: older above, newer below.
-  int start = _scroll; // newest index in window bottom
-  int end = start + visible;
-  if (end > n) end = n;
-
-  int y = list_y0;
-  for (int i = end - 1; i >= start; i--) {
-    const ChatMsg& m = buf[i];
-    char line[64];
-    if (m.outgoing) {
-      snprintf(line, sizeof(line), ">%s", m.text);
-    } else {
-      snprintf(line, sizeof(line), "%s", m.text);
-    }
-    display.setColor(m.outgoing ? UIColor::secondary_txt : UIColor::primary_txt);
-    char f[64];
-    display.translateUTF8ToBlocks(f, line, sizeof(f));
-    display.drawTextEllipsized(4, y, display.width() - 8 - scroll_gutter, f);
-    y += row_h;
+  int heights[UI_CHAT_HISTORY];
+  for (int i = 0; i < n; i++) {
+    heights[i] = threadBlockHeight(display, _task, buf[i], text_w);
   }
 
-  // Invert: scroll=0 is newest (thumb at bottom), higher scroll = older (thumb up).
-  drawListScrollCue(display, list_y0, list_y0 + visible * row_h,
-                    max_scroll - _scroll, visible, n);
+  if (_scroll > n - 1) _scroll = n - 1;
+  if (_scroll < 0) _scroll = 0;
+
+  // buf[0] is newest. _scroll is the newest message kept at the bottom of the window.
+  int last = _scroll;  // oldest message index that still fits
+  int total = 0;
+  for (int i = _scroll; i < n; i++) {
+    if (i > _scroll && total + heights[i] > content_h) break;
+    total += heights[i];
+    last = i;
+  }
+  const int draw_w = text_w;
+
+  int y = list_y0;
+  if (total < content_h) y = list_y0 + (content_h - total);
+
+  // Older messages above, newer below.
+  for (int i = last; i >= _scroll; i--) {
+    const ChatMsg& m = buf[i];
+    char sender[32];
+    const char* body = m.text;
+    threadSenderAndBody(_task, m, sender, sizeof(sender), body);
+    char sender_f[32];
+    display.translateUTF8ToBlocks(sender_f, sender, sizeof(sender_f));
+    char body_f[UI_CHAT_MSG_LEN + 1];
+    display.translateUTF8ToBlocks(body_f, body, sizeof(body_f));
+
+    display.setColor(UIColor::secondary_txt);
+    display.drawTextEllipsized(4, y, draw_w, sender_f);
+    y += CHAT_LINE_H;
+
+    display.setColor(m.outgoing ? UIColor::secondary_txt : UIColor::primary_txt);
+    display.setCursor(4, y);
+    display.printWordWrap(body_f, draw_w);
+    int body_lines = wrappedLineCount(display, body_f, draw_w);
+    y += body_lines * CHAT_LINE_H + 6;
+  }
+
+  int max_scroll = (n > 1) ? (n - 1) : 0;
+  drawListScrollCue(display, list_y0, content_bottom,
+                    max_scroll - _scroll, last - _scroll + 1, n);
   return 600;
 }
 
@@ -297,25 +470,27 @@ bool ChatThreadScreen::handleInput(char c) {
 }
 
 bool ChatThreadScreen::handleTap(int16_t lx, int16_t ly) {
-  if (ly < CHAT_TITLE_H) {
 #ifdef RAK_WISMESHTAP
-    if (lx > 230) {
-#else
-    if (lx > 90) {
+  ChatBtn back_btn, write_btn;
+  chatBottomButtons(320, 240, back_btn, write_btn);
+  if (chatBtnHit(back_btn, lx, ly)) {
+    _task->openChatsList();
+    return true;
+  }
+  if (chatBtnHit(write_btn, lx, ly)) {
+    _task->openChatCompose();
+    return true;
+  }
 #endif
-      _task->openChatCompose();
-      return true;
-    }
+  if (ly < CHAT_TITLE_H) {
     _task->openChatsList();
     return true;
   }
 #ifdef RAK_WISMESHTAP
+  if (ly >= chatListBottom(240)) return true;
   if (lx < CHAT_SIDE_L) return handleInput(KEY_PREV);  // older
   if (lx > CHAT_SIDE_R) return handleInput(KEY_NEXT); // newer
-  if (ly >= CHAT_TITLE_H && ly <= 230) {
-    _task->openChatCompose();
-    return true;
-  }
+  return true;
 #else
   if (lx < 24) return handleInput(KEY_PREV);  // older
   if (lx > 104) return handleInput(KEY_NEXT); // newer
