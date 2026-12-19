@@ -1098,7 +1098,6 @@ public:
         if (y_icon < band_top) y_icon = band_top;
         display.setColor(UIColor::warning_txt);
         display.drawXbm((display.width() - icon_sz) / 2, y_icon, power_icon, icon_sz, icon_sz);
-        display.drawTextCentered(display.width() / 2, band_bot - 2, "CONFIRM?");
         display.setColor(UIColor::title_txt);
         drawAktionButton(display, HINT_AGAIN);
         return 500;
