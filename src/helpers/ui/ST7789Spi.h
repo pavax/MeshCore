@@ -285,23 +285,64 @@ class ST7789Spi : public OLEDDisplay {
     this->_RGB=0x00|c>>8|c<<8&0xFF00;
   }
 
-  // Direct RGB565 rect (bypasses mono buffer). Used for TAP status chrome
-  // overlays after the white frame flush (e.g. green charging fill).
-  // Byte order must match mono display(): setRGB() swaps, then LE SPI
-  // transfer sends low byte first — sending high-first looked red for green.
-  void fillRgbRect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color) {
-    if (w == 0 || h == 0) return;
-    uint16_t wire = (uint16_t)((color >> 8) | (color << 8));  // same as setRGB()
+  // Direct RGB565 (bypasses mono buffer). Used for TAP status chrome after the
+  // mono white flush. Byte order matches display(): setRGB() swaps, LE SPI.
+  // Prefer beginRgbPass/…/endRgbPass when painting many overlays — each standalone
+  // fillRgbRect used to open/close SPI, and fillRgbCircle did that per scanline,
+  // leaving a long black gap after display() wiped prior overlay pixels.
+  void beginRgbPass() {
     set_CS(LOW);
     _spi->beginTransaction(_spiSettings);
+  }
+
+  void endRgbPass() {
+    _spi->endTransaction();
+    set_CS(HIGH);
+  }
+
+  // Caller must hold beginRgbPass() (or equivalent CS/transaction).
+  void fillRgbRectInPass(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color) {
+    if (w == 0 || h == 0) return;
+    uint16_t wire = (uint16_t)((color >> 8) | (color << 8));
     setAddrWindow(x, y, w, h);
     uint32_t n = (uint32_t)w * (uint32_t)h;
     while (n--) {
       _spi->transfer((uint8_t)(wire & 0xFF));
       _spi->transfer((uint8_t)(wire >> 8));
     }
-    _spi->endTransaction();
-    set_CS(HIGH);
+  }
+
+  // One setAddrWindow for the bbox; outside pixels written black (page dots sit on
+  // a cleared black field after mono display()). Avoids 2r+1 CASET/RASET round-trips.
+  void fillRgbCircleInPass(int16_t cx, int16_t cy, int16_t r, uint16_t color) {
+    if (r <= 0) return;
+    uint16_t wire = (uint16_t)((color >> 8) | (color << 8));
+    const uint16_t black = 0;
+    const int32_t rr = (int32_t)r * (int32_t)r;
+    const uint16_t d = (uint16_t)(2 * r + 1);
+    setAddrWindow((uint16_t)(cx - r), (uint16_t)(cy - r), d, d);
+    for (int16_t dy = -r; dy <= r; dy++) {
+      for (int16_t dx = -r; dx <= r; dx++) {
+        const uint16_t pix =
+            ((int32_t)dx * (int32_t)dx + (int32_t)dy * (int32_t)dy <= rr) ? wire : black;
+        _spi->transfer((uint8_t)(pix & 0xFF));
+        _spi->transfer((uint8_t)(pix >> 8));
+      }
+    }
+  }
+
+  void fillRgbRect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color) {
+    if (w == 0 || h == 0) return;
+    beginRgbPass();
+    fillRgbRectInPass(x, y, w, h, color);
+    endRgbPass();
+  }
+
+  void fillRgbCircle(int16_t cx, int16_t cy, int16_t r, uint16_t color) {
+    if (r <= 0) return;
+    beginRgbPass();
+    fillRgbCircleInPass(cx, cy, r, color);
+    endRgbPass();
   }
   
   void displayOn(void) {

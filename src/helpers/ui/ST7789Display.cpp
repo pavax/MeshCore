@@ -259,7 +259,7 @@ void ST7789Display::fillRect(int x, int y, int w, int h) {
       _color != (ColorVal)OLEDDISPLAY_COLOR::WHITE &&
       _rgb_overlay_n < kMaxRgbOverlay && pw > 0 && ph > 0) {
     _rgb_overlay[_rgb_overlay_n++] = {
-      (uint16_t)px, (uint16_t)py, (uint16_t)pw, (uint16_t)ph, (uint16_t)_color
+      kRgbOverlayRect, (uint16_t)px, (uint16_t)py, (uint16_t)pw, (uint16_t)ph, (uint16_t)_color
     };
   }
 #endif
@@ -275,6 +275,44 @@ void ST7789Display::drawCircle(int x, int y, int radius) {
   display.drawCircle((int16_t)(x * SCALE_X + X_OFFSET),
                      (int16_t)(y * SCALE_Y + Y_OFFSET),
                      (int16_t)(radius * iso + 0.5f));
+}
+
+void ST7789Display::fillCircle(int x, int y, int radius) {
+  // Isotropic radius so page dots stay round on the TAP's non-square scale.
+  const float iso = (SCALE_X < SCALE_Y) ? SCALE_X : SCALE_Y;
+  const int16_t px = (int16_t)(x * SCALE_X + X_OFFSET + 0.5f);
+  const int16_t py = (int16_t)(y * SCALE_Y + Y_OFFSET + 0.5f);
+  int16_t pr = (int16_t)(radius * iso + 0.5f);
+  if (pr < 1) pr = 1;
+#ifdef RAK_WISMESHTAP
+  // Non-B/W: RGB overlay only. Colored setColor() still stamps WHITE into the mono
+  // buffer, and OLEDDisplay::fillCircle is left-biased (width 2x from x0-x) vs the
+  // symmetric fillRgbCircle disk — leftover mono white shows as a bright left fringe.
+  if (_color != (ColorVal)OLEDDISPLAY_COLOR::BLACK &&
+      _color != (ColorVal)OLEDDISPLAY_COLOR::WHITE) {
+    if (_rgb_overlay_n < kMaxRgbOverlay) {
+      _rgb_overlay[_rgb_overlay_n++] = {
+        kRgbOverlayCircle, (uint16_t)px, (uint16_t)py, (uint16_t)pr, 0, (uint16_t)_color
+      };
+    }
+    return;
+  }
+#endif
+  display.fillCircle(px, py, pr);
+}
+
+void ST7789Display::fillRgbDirect(int x, int y, int w, int h, ColorVal c) {
+#ifdef RAK_WISMESHTAP
+  if (w <= 0 || h <= 0) return;
+  const int px = (int)(x * SCALE_X + X_OFFSET);
+  const int py = (int)(y * SCALE_Y + Y_OFFSET);
+  const int pw = (int)(w * SCALE_X);
+  const int ph = (int)(h * SCALE_Y);
+  if (pw <= 0 || ph <= 0) return;
+  display.fillRgbRect((uint16_t)px, (uint16_t)py, (uint16_t)pw, (uint16_t)ph, (uint16_t)c);
+#else
+  (void)x; (void)y; (void)w; (void)h; (void)c;
+#endif
 }
 
 void ST7789Display::drawLine(int x0, int y0, int x1, int y1) {
@@ -411,9 +449,20 @@ void ST7789Display::endFrame() {
 #endif
   display.display();
 #ifdef RAK_WISMESHTAP
-  for (uint8_t i = 0; i < _rgb_overlay_n; i++) {
-    const RgbOverlay& o = _rgb_overlay[i];
-    display.fillRgbRect(o.x, o.y, o.w, o.h, o.rgb);
+  // Mono display() rewrites the full panel and wipes prior RGB overlays to black.
+  // Paint every overlay in one SPI pass so gray page-dots / charge fill return
+  // quickly (per-scanline fillRgbCircle used to open SPI ~7× per idle dot).
+  if (_rgb_overlay_n > 0) {
+    display.beginRgbPass();
+    for (uint8_t i = 0; i < _rgb_overlay_n; i++) {
+      const RgbOverlay& o = _rgb_overlay[i];
+      if (o.kind == kRgbOverlayCircle) {
+        display.fillRgbCircleInPass((int16_t)o.x, (int16_t)o.y, (int16_t)o.w, o.rgb);
+      } else {
+        display.fillRgbRectInPass(o.x, o.y, o.w, o.h, o.rgb);
+      }
+    }
+    display.endRgbPass();
   }
   _rgb_overlay_n = 0;
   assertBacklightOn();

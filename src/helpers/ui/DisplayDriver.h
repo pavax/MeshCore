@@ -39,8 +39,13 @@ public:
   virtual void printWordWrap(const char* str, int max_width) { print(str); }   // fallback to basic print() if no override
   virtual void fillRect(int x, int y, int w, int h) = 0;
   virtual void drawRect(int x, int y, int w, int h) = 0;
-  // Optional geometry (default no-op). ST7789 implements for COG compass, etc.
+  // Optional geometry (default no-op). ST7789 implements for COG compass, page dots, etc.
   virtual void drawCircle(int x, int y, int radius) { (void)x; (void)y; (void)radius; }
+  virtual void fillCircle(int x, int y, int radius) { (void)x; (void)y; (void)radius; }
+  // Direct RGB565 rect (no mono buffer). Used to patch charge-fill without a full frame flush.
+  virtual void fillRgbDirect(int x, int y, int w, int h, ColorVal c) {
+    (void)x; (void)y; (void)w; (void)h; (void)c;
+  }
   virtual void drawLine(int x0, int y0, int x1, int y1) {
     (void)x0; (void)y0; (void)x1; (void)y1;
   }

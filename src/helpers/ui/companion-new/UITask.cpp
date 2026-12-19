@@ -231,6 +231,15 @@ class HomeScreen : public UIScreen {
   bool _aktion_hit = false;
   int16_t _aktion_x0 = 0, _aktion_y0 = 0, _aktion_x1 = 0, _aktion_y1 = 0;
 
+#ifdef RAK_WISMESHTAP
+  // Battery fill geom from last full render — charge breath patches via fillRgbDirect
+  // so Home's heavy mono content (clock/date/% ) is not flushed every tick.
+  bool _batt_fill_ok = false;
+  int16_t _batt_fx = 0, _batt_fy = 0, _batt_fh = 0, _batt_fmax = 0, _batt_fill = -1;
+  uint32_t _next_charge_breath_ms = 0;
+  static constexpr ColorVal kChargeGreen = (ColorVal)0x2D6B;
+#endif
+
   // Single-line Aktion control — flush to the bottom edge, horizontally centered.
   static constexpr int AKTION_H = 8;  // compact one-line control + outline
   void drawAktionButton(DisplayDriver& display, const char* label) {
@@ -333,10 +342,9 @@ class HomeScreen : public UIScreen {
     if (fillWidth > maxFill) fillWidth = maxFill;
     const int BATT_FULL_PCT = 95;
     // Soft green (less neon than ST77XX_GREEN 0x07E0); RGB overlay after mono flush.
-    const ColorVal charge_green = (ColorVal)0x2D6B;
     ColorVal fill_color = UIColor::title_txt;
     if (charging) {
-      fill_color = charge_green;
+      fill_color = kChargeGreen;
       if (batteryPercentage >= BATT_FULL_PCT) {
         fillWidth = maxFill;  // docked + full: solid soft green
       } else {
@@ -366,6 +374,13 @@ class HomeScreen : public UIScreen {
     const int cap_h = (iconHeight >= 4) ? (iconHeight - 2) : 1;
     const int cap_y = iconY + (iconHeight - cap_h) / 2;
     display.fillRect(iconX + iconWidth, cap_y, 1, cap_h);
+    // Remember fill rect for overlay-only breath ticks (no full Home mono flush).
+    _batt_fx = (int16_t)(iconX + 1);
+    _batt_fy = (int16_t)(iconY + 1);
+    _batt_fh = (int16_t)(iconHeight - 2);
+    _batt_fmax = (int16_t)maxFill;
+    _batt_fill = (int16_t)fillWidth;
+    _batt_fill_ok = (_batt_fh > 0 && _batt_fmax > 0);
 #else
     // battery outline
     display.drawRect(iconX, iconY, iconWidth, iconHeight);
@@ -475,6 +490,65 @@ public:
     recent_next_idx = 0;
     recent_scroll = 0;
   }
+
+#ifdef RAK_WISMESHTAP
+  // Patch charge-green fill without startFrame/display() — Home's clock/date/% and
+  // page-dot overlays stay put. Fast full-frame charge ticks made the rightmost
+  // dots blink (wide mono dirty region restored overlays left→right).
+  void pulseChargeBreath(DisplayDriver& display) {
+    if (!_batt_fill_ok || !board.isExternalPowered()) return;
+#ifndef BATT_MIN_MILLIVOLTS
+  #define BATT_MIN_MILLIVOLTS 3000
+#endif
+#ifndef BATT_MAX_MILLIVOLTS
+  #define BATT_MAX_MILLIVOLTS 4200
+#endif
+    uint16_t mv = _task->getBattMilliVolts();
+    int pct = ((int)mv - BATT_MIN_MILLIVOLTS) * 100 /
+              (BATT_MAX_MILLIVOLTS - BATT_MIN_MILLIVOLTS);
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    int fillWidth = (pct * _batt_fmax) / 100;
+    if (fillWidth < 0) fillWidth = 0;
+    if (fillWidth > _batt_fmax) fillWidth = _batt_fmax;
+    const int BATT_FULL_PCT = 95;
+    if (pct >= BATT_FULL_PCT) {
+      fillWidth = _batt_fmax;
+    } else {
+      const uint32_t period = 2800;
+      const int soft_span = 2;
+      int peak = fillWidth + soft_span;
+      if (peak > _batt_fmax) peak = _batt_fmax;
+      uint32_t t = millis() % period;
+      uint32_t half = period / 2;
+      int span = peak - fillWidth;
+      if (span >= 1) {
+        if (t < half) fillWidth = fillWidth + (int)((span * t) / half);
+        else fillWidth = peak - (int)((span * (t - half)) / half);
+      }
+    }
+    if (fillWidth == _batt_fill) return;
+    if (fillWidth < _batt_fill) {
+      display.fillRgbDirect(_batt_fx + fillWidth, _batt_fy,
+                            _batt_fill - fillWidth, _batt_fh,
+                            UIColor::window_bkg);
+    } else {
+      display.fillRgbDirect(_batt_fx + _batt_fill, _batt_fy,
+                            fillWidth - _batt_fill, _batt_fh, kChargeGreen);
+    }
+    _batt_fill = (int16_t)fillWidth;
+  }
+
+  bool chargeBreathDue() const {
+    return _batt_fill_ok && board.isExternalPowered() &&
+           (int32_t)(millis() - _next_charge_breath_ms) >= 0;
+  }
+
+  void scheduleNextChargeBreath() {
+    // ~2.8s breath / ≤2px → ~700–900ms is enough; avoid Home-wide mono flushes.
+    _next_charge_breath_ms = millis() + 800;
+  }
+#endif
 
   int countRecent() const {
     int n = 0;
@@ -646,18 +720,27 @@ public:
 #endif
 
     // Page dots just under the title strip (TAP: UI_TITLE_H=9 / UI_DOTS_Y=10).
-    if (UIColor::title_bkg == UIColor::window_bkg) {
-      display.setColor(UIColor::title_txt);
-    } else {
-      display.setColor(UIColor::title_bkg);
-    }
+    // Real circular dots (fillCircle); selected white/larger, idle lighter gray.
+    const ColorVal selected_dot =
+        (UIColor::title_bkg == UIColor::window_bkg) ? UIColor::title_txt : UIColor::title_bkg;
+#ifdef RAK_WISMESHTAP
+    // Dimmer than secondary_txt (0xAD55 / ~#A8A8) so idle dots recede vs white selected.
+    const ColorVal idle_dot = (ColorVal)0x6B4D;  // RGB565 ~#6B6B6B
+#else
+    const ColorVal idle_dot = selected_dot;
+#endif
     int y = UI_DOTS_Y;
     int x = display.width() / 2 - 5 * (HomePage::Count-1);
     for (uint8_t i = 0; i < HomePage::Count; i++, x += 10) {
+      // Centers match the old 2x2 / 4x4 rect midpoints at (x+1, y+1).
+      const int cx = x + 1;
+      const int cy = y + 1;
       if (i == _page) {
-        display.fillRect(x-1, y-1, 4, 4);
+        display.setColor(selected_dot);
+        display.fillCircle(cx, cy, 2);
       } else {
-        display.fillRect(x, y, 2, 2);
+        display.setColor(idle_dot);
+        display.fillCircle(cx, cy, 1);
       }
     }
 
@@ -1240,10 +1323,8 @@ public:
       }
 #endif
     }
-#ifdef RAK_WISMESHTAP
-    // Soft charge breath (~2.8s); refresh often enough while docked, not frantic.
-    if (board.isExternalPowered()) return 400;
-#endif
+    // Charge breath is overlay-only (pulseChargeBreath) while docked — do not
+    // force a 400ms full Home redraw (clock/date/% + dots wipe/restore flicker).
     return 5000;   // next render after 5000 ms
   }
 
@@ -2149,7 +2230,19 @@ void UITask::loop() {
         _next_refresh = millis() + delay_millis;
       }
       _display->endFrame();
+#ifdef RAK_WISMESHTAP
+      if (curr == home) {
+        ((HomeScreen*)home)->scheduleNextChargeBreath();
+      }
+#endif
     }
+#ifdef RAK_WISMESHTAP
+    // Home while charging: animate battery fill without re-flushing clock/date/dots.
+    else if (curr == home && ((HomeScreen*)home)->chargeBreathDue()) {
+      ((HomeScreen*)home)->pulseChargeBreath(*_display);
+      ((HomeScreen*)home)->scheduleNextChargeBreath();
+    }
+#endif
     if (_node_prefs->ui_auto_off_delay > 0) {
 #ifdef KEEP_DISPLAY_ON_USB
       // Opt-in: refresh the auto-off deadline while externally powered, so the
