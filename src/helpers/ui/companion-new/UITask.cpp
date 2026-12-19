@@ -1806,8 +1806,12 @@ void UITask::shutdown(bool restart){
   if (restart) {
     _board->reboot();
   } else {
-    if (_display->isEink()) {
+    if (_display != NULL && _display->isEink()) {
       _display->turnOff(true);
+#ifdef RAK_WISMESHTAP
+    } else if (_display != NULL) {
+      _display->turnOff(true);
+#endif
     }
     // Power off board including radio, display, GPS and components
     _board->powerOff();
