@@ -136,10 +136,10 @@ static const uint8_t plug_icon[] = {
   0x24, 0x24, 0x7E, 0x7E, 0x7E, 0x3C, 0x18, 0x18
 };
 
-// Title-bar GPS: same outline globe as before, plus one mid stub in the
-// gap at N/E/S/W (bullseye crosshair hint) — does not reshape the globe.
+// Title-bar GPS: original outline globe inset 1px so N/E/S/W mid ticks
+// sit outside the ring (red-marked positions on the mock).
 static const uint8_t globe_icon[] = {
-  0x3C, 0x5A, 0x99, 0xE7, 0xE7, 0x99, 0x5A, 0x3C
+  0x18, 0x3C, 0x42, 0x99, 0xA5, 0xA5, 0x3C, 0x18
 };
 
 // Title-bar Bluetooth: full classic rune (stem + left/right chevrons), 8x8
