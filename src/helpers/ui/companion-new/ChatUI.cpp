@@ -5,6 +5,23 @@
 #include <helpers/TxtDataHelpers.h>
 #include <stdio.h>
 
+// Right-edge scroll track + thumb (same affordance as Discover/Recent).
+static void drawListScrollCue(DisplayDriver& display, int list_y0, int list_bottom,
+                              int scroll, int visible, int count) {
+  if (count <= visible || list_bottom <= list_y0 + 4) return;
+  const int track_x = display.width() - 2;
+  const int track_h = list_bottom - list_y0;
+  display.setColor(UIColor::secondary_txt);
+  display.fillRect(track_x, list_y0, 1, track_h);
+  int maxs = count - visible;
+  int thumb_h = (track_h * visible) / count;
+  if (thumb_h < 3) thumb_h = 3;
+  if (thumb_h > track_h) thumb_h = track_h;
+  int thumb_y = list_y0 + ((track_h - thumb_h) * scroll) / maxs;
+  display.setColor(UIColor::primary_txt);
+  display.fillRect(track_x, thumb_y, 2, thumb_h);
+}
+
 // ----- Chats list -----
 
 void ChatsListScreen::open() {
@@ -44,6 +61,8 @@ int ChatsListScreen::render(DisplayDriver& display) {
   const int list_y0 = UI_TITLE_H + 2;
   if (_sel < _scroll) _scroll = _sel;
   if (_sel >= _scroll + visible) _scroll = _sel - visible + 1;
+  const bool scrollable = n > visible;
+  const int scroll_gutter = scrollable ? 3 : 0;
 
   for (int row = 0; row < visible; row++) {
     int i = _scroll + row;
@@ -54,7 +73,7 @@ int ChatsListScreen::render(DisplayDriver& display) {
     bool selected = (i == _sel);
     if (selected) {
       display.setColor(UIColor::title_bkg);
-      display.fillRect(0, y - 1, display.width(), row_h);
+      display.fillRect(0, y - 1, display.width() - scroll_gutter, row_h);
       display.setColor(UIColor::title_txt);
     } else {
       display.setColor(UIColor::primary_txt);
@@ -69,9 +88,10 @@ int ChatsListScreen::render(DisplayDriver& display) {
     }
     char filtered[40];
     display.translateUTF8ToBlocks(filtered, label, sizeof(filtered));
-    display.drawTextEllipsized(0, y, display.width() - 1, filtered);
+    display.drawTextEllipsized(0, y, display.width() - 1 - scroll_gutter, filtered);
   }
 
+  drawListScrollCue(display, list_y0, list_y0 + visible * row_h, _scroll, visible, n);
   return 500;
 }
 
@@ -179,16 +199,20 @@ int ChatThreadScreen::render(DisplayDriver& display) {
 
   // Show up to 4 lines oldest→newest in the window (scroll offsets from newest)
   const int visible = 4;
-  if (_scroll > n - 1) _scroll = n - 1;
+  const int row_h = 11;
+  const int list_y0 = UI_TITLE_H + 2;
+  int max_scroll = (n > visible) ? (n - visible) : 0;
+  if (_scroll > max_scroll) _scroll = max_scroll;
   if (_scroll < 0) _scroll = 0;
+  const bool scrollable = n > visible;
+  const int scroll_gutter = scrollable ? 3 : 0;
 
-  // buf[0] = newest. Window shows buf[scroll+visible-1] ... buf[scroll] top to bottom? 
-  // Prefer chat style: older above, newer below.
+  // buf[0] = newest. Prefer chat style: older above, newer below.
   int start = _scroll; // newest index in window bottom
   int end = start + visible;
   if (end > n) end = n;
 
-  int y = UI_TITLE_H + 2;
+  int y = list_y0;
   for (int i = end - 1; i >= start; i--) {
     const ChatMsg& m = buf[i];
     char line[64];
@@ -200,14 +224,13 @@ int ChatThreadScreen::render(DisplayDriver& display) {
     display.setColor(m.outgoing ? UIColor::secondary_txt : UIColor::primary_txt);
     char f[64];
     display.translateUTF8ToBlocks(f, line, sizeof(f));
-    display.drawTextEllipsized(0, y, display.width() - 1, f);
-    y += 11;
+    display.drawTextEllipsized(0, y, display.width() - 1 - scroll_gutter, f);
+    y += row_h;
   }
 
-  display.setColor(UIColor::secondary_txt);
-  if (n > visible) {
-    display.drawTextCentered(display.width() / 2, 58, "swipe scroll");
-  }
+  // Invert: scroll=0 is newest (thumb at bottom), higher scroll = older (thumb up).
+  drawListScrollCue(display, list_y0, list_y0 + visible * row_h,
+                    max_scroll - _scroll, visible, n);
   return 600;
 }
 
