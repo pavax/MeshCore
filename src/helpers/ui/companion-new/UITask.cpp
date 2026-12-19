@@ -1112,6 +1112,9 @@ public:
         if (y_icon < band_top) y_icon = band_top;
         display.setColor(UIColor::corp_blue);
         display.drawXbm((display.width() - icon_sz) / 2, y_icon, power_icon, icon_sz, icon_sz);
+        // Wake hint above Aktion (housing power button = PIN_USER_BTN).
+        display.setColor(UIColor::secondary_txt);
+        display.drawTextCentered(display.width() / 2, band_bot - 2, "Power-Taste weckt");
         display.setColor(UIColor::title_txt);
         drawAktionButton(display, HINT_HIBERNATE);
 #else

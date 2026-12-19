@@ -17,6 +17,8 @@ protected:
 public:
   RAK4631Board() : NRF52Board("RAK4631_OTA") {}
   void begin();
+  void shutdownPeripherals() override;
+  void powerOff() override;
 
   #define BATTERY_SAMPLES 8
 

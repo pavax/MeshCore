@@ -156,12 +156,20 @@ void ST7789Display::turnOn() {
 
 void ST7789Display::turnOff() {
 #ifdef RAK_WISMESHTAP
-  // Phase 1: never kill TFT power/backlight on TAP — home/PIN must stay visible for BLE pairing.
-  // Soft "off" is a blank frame only; keep rail + backlight asserted.
+  // Soft off: black frame + backlight off. Keep PIN_3V3_EN (WB_IO2) HIGH so the
+  // FT6336 / shared rail stay up for touch-wake and GPS soft-off safety.
+  // Hibernate hard-kills the rail later in RAK4631Board::shutdownPeripherals().
   display.clear();
   display.display();
-  assertBacklightOn();
-  _isOn = true;
+#if PIN_TFT_LEDA_CTL != -1
+  pinMode(PIN_TFT_LEDA_CTL, OUTPUT);
+#ifdef PIN_TFT_LEDA_CTL_ACTIVE
+  digitalWrite(PIN_TFT_LEDA_CTL, !PIN_TFT_LEDA_CTL_ACTIVE);
+#else
+  digitalWrite(PIN_TFT_LEDA_CTL, LOW);
+#endif
+#endif
+  _isOn = false;
   return;
 #endif
 #if PIN_TFT_VDD_CTL != -1
