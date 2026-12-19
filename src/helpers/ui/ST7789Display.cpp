@@ -284,16 +284,21 @@ void ST7789Display::fillCircle(int x, int y, int radius) {
   const int16_t py = (int16_t)(y * SCALE_Y + Y_OFFSET + 0.5f);
   int16_t pr = (int16_t)(radius * iso + 0.5f);
   if (pr < 1) pr = 1;
-  display.fillCircle(px, py, pr);
 #ifdef RAK_WISMESHTAP
+  // Non-B/W: RGB overlay only. Colored setColor() still stamps WHITE into the mono
+  // buffer, and OLEDDisplay::fillCircle is left-biased (width 2x from x0-x) vs the
+  // symmetric fillRgbCircle disk — leftover mono white shows as a bright left fringe.
   if (_color != (ColorVal)OLEDDISPLAY_COLOR::BLACK &&
-      _color != (ColorVal)OLEDDISPLAY_COLOR::WHITE &&
-      _rgb_overlay_n < kMaxRgbOverlay) {
-    _rgb_overlay[_rgb_overlay_n++] = {
-      kRgbOverlayCircle, (uint16_t)px, (uint16_t)py, (uint16_t)pr, 0, (uint16_t)_color
-    };
+      _color != (ColorVal)OLEDDISPLAY_COLOR::WHITE) {
+    if (_rgb_overlay_n < kMaxRgbOverlay) {
+      _rgb_overlay[_rgb_overlay_n++] = {
+        kRgbOverlayCircle, (uint16_t)px, (uint16_t)py, (uint16_t)pr, 0, (uint16_t)_color
+      };
+    }
+    return;
   }
 #endif
+  display.fillCircle(px, py, pr);
 }
 
 void ST7789Display::drawLine(int x0, int y0, int x1, int y1) {
