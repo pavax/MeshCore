@@ -26,6 +26,8 @@ public:
   void print(const char* str) override { _impl->print(str); }
   void fillRect(int x, int y, int w, int h) override { _impl->fillRect(x, y, w, h); }
   void drawRect(int x, int y, int w, int h) override { _impl->drawRect(x, y, w, h); }
+  void drawCircle(int x, int y, int radius) override { _impl->drawCircle(x, y, radius); }
+  void fillCircle(int x, int y, int radius) override { _impl->fillCircle(x, y, radius); }
   void drawXbm(int x, int y, const uint8_t* bits, int w, int h) override { _impl->drawXbm(x, y, bits, w, h); }
   uint16_t getTextWidth(const char* str) override { return _impl->getTextWidth(str); }
   void endFrame() override { _impl->endFrame(); }

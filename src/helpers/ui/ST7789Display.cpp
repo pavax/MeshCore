@@ -259,7 +259,7 @@ void ST7789Display::fillRect(int x, int y, int w, int h) {
       _color != (ColorVal)OLEDDISPLAY_COLOR::WHITE &&
       _rgb_overlay_n < kMaxRgbOverlay && pw > 0 && ph > 0) {
     _rgb_overlay[_rgb_overlay_n++] = {
-      (uint16_t)px, (uint16_t)py, (uint16_t)pw, (uint16_t)ph, (uint16_t)_color
+      kRgbOverlayRect, (uint16_t)px, (uint16_t)py, (uint16_t)pw, (uint16_t)ph, (uint16_t)_color
     };
   }
 #endif
@@ -275,6 +275,25 @@ void ST7789Display::drawCircle(int x, int y, int radius) {
   display.drawCircle((int16_t)(x * SCALE_X + X_OFFSET),
                      (int16_t)(y * SCALE_Y + Y_OFFSET),
                      (int16_t)(radius * iso + 0.5f));
+}
+
+void ST7789Display::fillCircle(int x, int y, int radius) {
+  // Isotropic radius so page dots stay round on the TAP's non-square scale.
+  const float iso = (SCALE_X < SCALE_Y) ? SCALE_X : SCALE_Y;
+  const int16_t px = (int16_t)(x * SCALE_X + X_OFFSET + 0.5f);
+  const int16_t py = (int16_t)(y * SCALE_Y + Y_OFFSET + 0.5f);
+  int16_t pr = (int16_t)(radius * iso + 0.5f);
+  if (pr < 1) pr = 1;
+  display.fillCircle(px, py, pr);
+#ifdef RAK_WISMESHTAP
+  if (_color != (ColorVal)OLEDDISPLAY_COLOR::BLACK &&
+      _color != (ColorVal)OLEDDISPLAY_COLOR::WHITE &&
+      _rgb_overlay_n < kMaxRgbOverlay) {
+    _rgb_overlay[_rgb_overlay_n++] = {
+      kRgbOverlayCircle, (uint16_t)px, (uint16_t)py, (uint16_t)pr, 0, (uint16_t)_color
+    };
+  }
+#endif
 }
 
 void ST7789Display::drawLine(int x0, int y0, int x1, int y1) {
@@ -413,7 +432,11 @@ void ST7789Display::endFrame() {
 #ifdef RAK_WISMESHTAP
   for (uint8_t i = 0; i < _rgb_overlay_n; i++) {
     const RgbOverlay& o = _rgb_overlay[i];
-    display.fillRgbRect(o.x, o.y, o.w, o.h, o.rgb);
+    if (o.kind == kRgbOverlayCircle) {
+      display.fillRgbCircle((int16_t)o.x, (int16_t)o.y, (int16_t)o.w, o.rgb);
+    } else {
+      display.fillRgbRect(o.x, o.y, o.w, o.h, o.rgb);
+    }
   }
   _rgb_overlay_n = 0;
   assertBacklightOn();

@@ -646,7 +646,7 @@ public:
 #endif
 
     // Page dots just under the title strip (TAP: UI_TITLE_H=9 / UI_DOTS_Y=10).
-    // Selected: same as before (white on black TAP). Idle: light gray so they stay visible.
+    // Real circular dots (fillCircle); selected white/larger, idle lighter gray.
     const ColorVal selected_dot =
         (UIColor::title_bkg == UIColor::window_bkg) ? UIColor::title_txt : UIColor::title_bkg;
 #ifdef RAK_WISMESHTAP
@@ -658,12 +658,15 @@ public:
     int y = UI_DOTS_Y;
     int x = display.width() / 2 - 5 * (HomePage::Count-1);
     for (uint8_t i = 0; i < HomePage::Count; i++, x += 10) {
+      // Centers match the old 2x2 / 4x4 rect midpoints at (x+1, y+1).
+      const int cx = x + 1;
+      const int cy = y + 1;
       if (i == _page) {
         display.setColor(selected_dot);
-        display.fillRect(x-1, y-1, 4, 4);
+        display.fillCircle(cx, cy, 2);
       } else {
         display.setColor(idle_dot);
-        display.fillRect(x, y, 2, 2);
+        display.fillCircle(cx, cy, 1);
       }
     }
 

@@ -303,6 +303,19 @@ class ST7789Spi : public OLEDDisplay {
     _spi->endTransaction();
     set_CS(HIGH);
   }
+
+  // Filled circle in RGB565 (post mono-flush overlay). Scanlines via fillRgbRect.
+  void fillRgbCircle(int16_t cx, int16_t cy, int16_t r, uint16_t color) {
+    if (r <= 0) return;
+    const int32_t rr = (int32_t)r * (int32_t)r;
+    for (int16_t dy = -r; dy <= r; dy++) {
+      int32_t rem = rr - (int32_t)dy * (int32_t)dy;
+      if (rem < 0) continue;
+      int16_t dx = 0;
+      while ((int32_t)(dx + 1) * (int32_t)(dx + 1) <= rem) dx++;
+      fillRgbRect((uint16_t)(cx - dx), (uint16_t)(cy + dy), (uint16_t)(2 * dx + 1), 1, color);
+    }
+  }
   
   void displayOn(void) {
   //sendCommand(DISPLAYON);

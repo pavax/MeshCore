@@ -40,6 +40,7 @@ public:
   void fillRect(int x, int y, int w, int h) override;
   void drawRect(int x, int y, int w, int h) override;
   void drawCircle(int x, int y, int radius) override;
+  void fillCircle(int x, int y, int radius) override;
   void drawLine(int x0, int y0, int x1, int y1) override;
   void fillTriangle(int x0, int y0, int x1, int y1, int x2, int y2) override;
   void drawCompassRose(int cx, int cy, int radius, bool valid, float headingDeg) override;
@@ -53,7 +54,10 @@ private:
   // dots, scroll tracks, etc.). Cap must cover charge green + (HomePage::Count-1)
   // gray dots + a few list chrome rects; overflow leaves those pixels stuck white.
   static const int kMaxRgbOverlay = 32;
-  struct RgbOverlay { uint16_t x, y, w, h, rgb; };
+  static const uint8_t kRgbOverlayRect = 0;
+  static const uint8_t kRgbOverlayCircle = 1;
+  // Rect: x,y,w,h. Circle: x,y = center, w = radius, h unused.
+  struct RgbOverlay { uint8_t kind; uint16_t x, y, w, h, rgb; };
   RgbOverlay _rgb_overlay[kMaxRgbOverlay];
   uint8_t _rgb_overlay_n = 0;
 #endif
