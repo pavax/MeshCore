@@ -49,8 +49,10 @@ public:
 #ifdef RAK_WISMESHTAP
 private:
   void assertBacklightOn();
-  // RGB overlays painted after the mono white flush (charging fill, etc.).
-  static const int kMaxRgbOverlay = 8;
+  // RGB overlays painted after the mono white flush (charging fill, idle page
+  // dots, scroll tracks, etc.). Cap must cover charge green + (HomePage::Count-1)
+  // gray dots + a few list chrome rects; overflow leaves those pixels stuck white.
+  static const int kMaxRgbOverlay = 32;
   struct RgbOverlay { uint16_t x, y, w, h, rgb; };
   RgbOverlay _rgb_overlay[kMaxRgbOverlay];
   uint8_t _rgb_overlay_n = 0;
