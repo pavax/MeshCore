@@ -21,7 +21,7 @@ Artifacts (after a successful build):
 3. Copy `firmware.uf2` onto the drive; the device reboots automatically.
 4. For a clean pair when BLE acts oddly: full erase first (nRF DFU / `adafruit-nrfutil` / OpenOCD), then flash again.
 
-Default BLE PIN: **123456** (forced static via `BLE_FORCE_STATIC_PIN` — stock MeshCore would otherwise pick a random PIN when a display is present). Home screen shows `Pin:123456` until paired.
+BLE PIN: stock MeshCore path with display — **random 6-digit** each session when prefs have no saved pin (fallback define `BLE_PIN_CODE=123456` only when not randomizing). Home screen shows `Pin:######` until paired.
 
 Clock: RTC is UTC; TFT applies `tz_offset` (default **+1** for Europe/Zurich winter CET). Summer CEST: `set tz.offset 2` (or app setting).
 
@@ -31,13 +31,13 @@ Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firm
 
 ## Scope
 
-**Phase 1 (kept):** companion-new on ST7789, static PIN 123456, CET tz+1, full-panel scale, modest battery chrome, button nav, TFT stay-lit.
+**Phase 1 (kept):** companion-new on ST7789, random BLE PIN on display (shown on home), CET tz+1, full-panel scale, modest battery chrome, button nav, TFT stay-lit.
 
 **Phase 2:** FT6336U touch + lightweight virtual keyboard (node-name edit). Tap left/right to change home pages, center to activate, title bar to edit name. GPS page shows clear ON/OFF + enable hint. No LVGL.
 
 **Phase 3:** On-device chats MVP — CHATS home page + list/thread/compose. Reuses Phase 2 keyboard. RAM-light ring (`UI_CHAT_HISTORY=12`, list 8). Not full Meshtastic parity (no persistent DB, no channel join UI, 48-char compose).
 
-**Touch:** Single locked I2C bus; ~50 Hz poll; no INT on WB_IO6. **L/R on finger-down** + **horizontal swipe** page nav (also leave Hibernate); **center/activate on release** (hold ≥70 ms); **vertical swipe** scrolls Chats list/thread only (not page nav). **Hibernate: L/R exits; only center double-confirm hibernates.** Loading/splash show `FIRMWARE_VERSION` + `__DATE__ __TIME__`. Title bar: **thin globe (GPS) + BT rune** + battery (charge bolt inside pack). Boot: `Touch OK (I2C1|2)`.
+**Touch:** Single locked I2C bus; ~50 Hz poll; no INT on WB_IO6. **L/R on finger-down** + **horizontal swipe** page nav (also leave Hibernate); **center/activate on release** (hold ≥70 ms); **vertical swipe** scrolls Chats list/thread only (not page nav). **Hibernate: L/R exits; only center double-confirm hibernates.** Loading/splash show `FIRMWARE_VERSION` + `__DATE__ __TIME__`. Title bar: **thin globe (GPS) + BT rune** + battery (soft green charge breath while docked). Boot: `Touch OK (I2C1|2)`.
 
 **GPS off (critical):** RAK12500 shares **WB_IO2 / 3V3_S** with the TFT + FT6336. GPS disable is **soft-off only** (stop polling; keep rail HIGH). Never drive WB_IO2 LOW from the I2C GPS driver — that blacks out the display and can hard-lock until reset.
 
