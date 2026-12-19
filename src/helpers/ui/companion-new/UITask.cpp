@@ -650,8 +650,8 @@ public:
     const ColorVal selected_dot =
         (UIColor::title_bkg == UIColor::window_bkg) ? UIColor::title_txt : UIColor::title_bkg;
 #ifdef RAK_WISMESHTAP
-    // Lighter than secondary_txt (0xAD55 / ~#A8A8) but still clearly gray, not near-white.
-    const ColorVal idle_dot = (ColorVal)0xC638;  // RGB565 ~#C5C6C5
+    // Dimmer than secondary_txt (0xAD55 / ~#A8A8) so idle dots recede vs white selected.
+    const ColorVal idle_dot = (ColorVal)0x6B4D;  // RGB565 ~#6B6B6B
 #else
     const ColorVal idle_dot = selected_dot;
 #endif
