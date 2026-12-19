@@ -616,12 +616,10 @@ public:
 
     const char* page_name = currentPageName();
     display.setColor(UIColor::title_txt);
-    // Fake-bold: ST7789 only ships ArialMT Plain — double-draw +1 logical px.
     display.drawTextCentered(display.width() / 2, 2, page_name);
-    display.drawTextCentered(display.width() / 2 + 1, 2, page_name);
 
     // Keep left label from colliding with centered page title.
-    int page_w = display.getTextWidth(page_name) + 1;  // include bold stroke
+    int page_w = display.getTextWidth(page_name);
     int max_left = display.width() / 2 - page_w / 2 - 3;
     if (max_left < 8) max_left = 8;
 #if UI_HAS_TOUCH
