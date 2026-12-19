@@ -57,7 +57,8 @@ Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firm
 | Chats row tap | Open thread (L/R scroll) |
 | Thread center / “write” | Compose + send via keyboard |
 | Tap title bar (longer hold) | Open name keyboard (OK saves, X cancels) |
-| Physical button | Still works as before |
+| Physical button short press | Next home page (does not shut down) |
+| Physical button hold 5 s | Hibernate / SYSTEMOFF from any page (power button wakes) |
 
 ## Untested on hardware
 

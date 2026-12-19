@@ -1806,8 +1806,12 @@ void UITask::shutdown(bool restart){
   if (restart) {
     _board->reboot();
   } else {
-    if (_display->isEink()) {
+    if (_display != NULL && _display->isEink()) {
       _display->turnOff(true);
+#ifdef RAK_WISMESHTAP
+    } else if (_display != NULL) {
+      _display->turnOff(true);
+#endif
     }
     // Power off board including radio, display, GPS and components
     _board->powerOff();
@@ -1877,7 +1881,18 @@ void UITask::loop() {
   if (ev == BUTTON_EVENT_CLICK) {
     c = checkDisplayOn(KEY_NEXT);
   } else if (ev == BUTTON_EVENT_LONG_PRESS) {
+#ifdef RAK_WISMESHTAP
+    // First 8 s: keep CLI/rescue. Later: long-press hibernates from any page.
+    // Short click stays KEY_NEXT and must not shut down.
+    if (millis() - ui_started_at < 8000) {
+      c = handleLongPress(KEY_ENTER);
+    } else {
+      shutdown(false);
+      c = 0;
+    }
+#else
     c = handleLongPress(KEY_ENTER);
+#endif
   } else if (ev == BUTTON_EVENT_DOUBLE_CLICK) {
     c = handleDoubleClick(KEY_PREV);
   } else if (ev == BUTTON_EVENT_TRIPLE_CLICK) {

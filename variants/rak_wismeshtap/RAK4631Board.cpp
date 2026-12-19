@@ -93,23 +93,63 @@ void RAK4631Board::shutdownPeripherals() {
   pinMode(PIN_3V3_EN, OUTPUT);
   digitalWrite(PIN_3V3_EN, LOW);
 
-  // Arm housing power button (PIN_USER_BTN = WB_IO5 / pin 9) as SYSTEMOFF wake.
-  // Press = LOW with pull-up — same as Meshtastic PIN_BUTTON1 on this hardware.
-#ifdef PIN_USER_BTN
-  nrf_gpio_cfg_sense_input(g_ADigitalPinMap[PIN_USER_BTN], NRF_GPIO_PIN_PULLUP,
-                           NRF_GPIO_PIN_SENSE_LOW);
-#endif
+  // Wake sense is armed in powerOff() only after the button is released.
+  // SENSE_LOW while the pin is still LOW wakes SYSTEMOFF immediately.
 }
 
-void RAK4631Board::powerOff() {
-  // UI already waits for button release before calling shutdown(); settle here too
-  // so SENSE_LOW is not asserted while we enter SYSTEMOFF.
 #ifdef PIN_USER_BTN
-  uint32_t t0 = millis();
-  while (digitalRead(PIN_USER_BTN) == LOW && (millis() - t0) < 3000) {
+static void rak_tap_wait_user_btn_released() {
+  pinMode(PIN_USER_BTN, INPUT_PULLUP);
+  // No timeout: a held SENSE_LOW pin wakes SYSTEMOFF at once.
+  while (digitalRead(PIN_USER_BTN) == LOW) {
     delay(5);
   }
-  delay(50);
+  // Debounce release so a bounce LOW is not treated as the wake press.
+  uint32_t stable_high_at = millis();
+  while ((millis() - stable_high_at) < 80) {
+    if (digitalRead(PIN_USER_BTN) == LOW) {
+      while (digitalRead(PIN_USER_BTN) == LOW) {
+        delay(5);
+      }
+      stable_high_at = millis();
+    }
+    delay(5);
+  }
+}
+
+static void rak_tap_arm_btn_wake() {
+  uint32_t pin = g_ADigitalPinMap[PIN_USER_BTN];
+  nrf_gpio_cfg_sense_input(pin, NRF_GPIO_PIN_PULLUP, NRF_GPIO_PIN_SENSE_LOW);
+  nrf_gpio_pin_latch_clear(pin);
+}
 #endif
-  NRF52Board::powerOff();  // shutdownPeripherals() + sd_power_system_off()
+
+void RAK4631Board::powerOff() {
+  // Blank at once so a 5 s hold is visible; rails die after release.
+#if PIN_TFT_LEDA_CTL != -1
+  pinMode(PIN_TFT_LEDA_CTL, OUTPUT);
+#ifdef PIN_TFT_LEDA_CTL_ACTIVE
+  digitalWrite(PIN_TFT_LEDA_CTL, !PIN_TFT_LEDA_CTL_ACTIVE);
+#else
+  digitalWrite(PIN_TFT_LEDA_CTL, LOW);
+#endif
+#endif
+
+#ifdef PIN_USER_BTN
+  rak_tap_wait_user_btn_released();
+#endif
+  shutdownPeripherals();
+#ifdef PIN_USER_BTN
+  // Shutdown work can overlap a bounce; never SYSTEMOFF with the pin LOW.
+  rak_tap_wait_user_btn_released();
+  rak_tap_arm_btn_wake();
+#endif
+
+  uint8_t sd_enabled = 0;
+  sd_softdevice_is_enabled(&sd_enabled);
+  if (sd_enabled) {
+    sd_power_system_off();
+  } else {
+    NRF_POWER->SYSTEMOFF = POWER_SYSTEMOFF_SYSTEMOFF_Enter;
+  }
 }
