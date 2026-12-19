@@ -435,13 +435,20 @@ void ST7789Display::endFrame() {
 #endif
   display.display();
 #ifdef RAK_WISMESHTAP
-  for (uint8_t i = 0; i < _rgb_overlay_n; i++) {
-    const RgbOverlay& o = _rgb_overlay[i];
-    if (o.kind == kRgbOverlayCircle) {
-      display.fillRgbCircle((int16_t)o.x, (int16_t)o.y, (int16_t)o.w, o.rgb);
-    } else {
-      display.fillRgbRect(o.x, o.y, o.w, o.h, o.rgb);
+  // Mono display() rewrites the full panel and wipes prior RGB overlays to black.
+  // Paint every overlay in one SPI pass so gray page-dots / charge fill return
+  // quickly (per-scanline fillRgbCircle used to open SPI ~7× per idle dot).
+  if (_rgb_overlay_n > 0) {
+    display.beginRgbPass();
+    for (uint8_t i = 0; i < _rgb_overlay_n; i++) {
+      const RgbOverlay& o = _rgb_overlay[i];
+      if (o.kind == kRgbOverlayCircle) {
+        display.fillRgbCircleInPass((int16_t)o.x, (int16_t)o.y, (int16_t)o.w, o.rgb);
+      } else {
+        display.fillRgbRectInPass(o.x, o.y, o.w, o.h, o.rgb);
+      }
     }
+    display.endRgbPass();
   }
   _rgb_overlay_n = 0;
   assertBacklightOn();
