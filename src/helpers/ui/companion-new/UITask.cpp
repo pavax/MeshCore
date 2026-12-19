@@ -1227,7 +1227,7 @@ public:
       if (!_shutdown_armed) {
         _shutdown_armed = true;
         _shutdown_armed_ms = millis();
-        _task->showAlert("Tap again to hibernate", 2000);
+        _task->showAlert("Nochmals bestätigen", 2000);
         return true;
       }
       if ((millis() - _shutdown_armed_ms) < 250) {
