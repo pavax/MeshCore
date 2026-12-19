@@ -795,7 +795,7 @@ public:
     } else if (_page == HomePage::RECENT) {
       display.setColor(UIColor::primary_txt);
       const int row_h = 9;
-      const int list_y0 = UI_DOTS_Y + 2;
+      const int list_y0 = UI_DOTS_Y + 5;  // clear page dots
       const int list_bottom = display.height() - 1;
       recent_visible = (list_bottom - list_y0) / row_h;
       if (recent_visible < 1) recent_visible = 1;
@@ -1129,7 +1129,7 @@ public:
       display.setColor(UIColor::primary_txt);
       // Dense rows + one-line bottom Aktion → ~4 visible entries on 128×64.
       const int row_h = 9;
-      const int list_y0 = UI_DOTS_Y + 2;
+      const int list_y0 = UI_DOTS_Y + 5;  // clear page dots
       const int list_bottom = searching ? (display.height() - 1) : aktionContentCeiling(display);
       disc_visible = (list_bottom - list_y0) / row_h;
       if (disc_visible < 1) disc_visible = 1;
