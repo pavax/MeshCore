@@ -216,33 +216,43 @@ class HomeScreen : public UIScreen {
   uint32_t _shutdown_armed_ms;   // when armed (auto-cancel after timeout)
   int recent_next_idx;
   AdvertPath recent[UI_RECENT_LIST_SIZE];
+  int recent_scroll = 0;
+  int recent_visible = 4;
 #if UI_DISCOVER_SCREEN
   DiscoveredNode discovered[DISCOVERED_NODES_TABLE_SIZE]; // not circular, latest discovered nodes are not kept
   uint32_t disc_node_req_tag = 0;
   uint32_t disc_nodes_count = 0;
   uint32_t discovery_req_time = 0;
+  int disc_scroll = 0;
+  int disc_visible = 3;
 #endif
 
   // Last drawn Aktion button hit box (logical coords); tapping it = KEY_ENTER.
   bool _aktion_hit = false;
   int16_t _aktion_x0 = 0, _aktion_y0 = 0, _aktion_x1 = 0, _aktion_y1 = 0;
 
-  // Outlined Aktion control — always bottom of screen, horizontally centered.
+  // Single-line Aktion control — flush to the bottom edge, horizontally centered.
+  static constexpr int AKTION_H = 8;  // compact one-line control + outline
   void drawAktionButton(DisplayDriver& display, const char* label) {
     display.setTextSize(1);
     const int tw = display.getTextWidth(label);
-    const int pad_x = 4;
-    const int pad_y = 2;
-    const int th = 10;  // size-1 row height in logical UI
+    const int pad_x = 3;
     const int bw = tw + pad_x * 2;
-    const int bh = th + pad_y * 2;
+    const int bh = AKTION_H;
     const int mid_x = display.width() / 2;
-    const int by = display.height() - bh - 1;  // pin to bottom
-    const int y = by + pad_y;                 // text baseline inside rect
+    const int by = display.height() - bh;  // flush bottom
+    // ST7789 size-1 = ArialMT_Plain_16 (16 px). Logical height ≈ 16/SCALE_Y (~4 on TAP).
+#ifdef DISPLAY_SCALE_Y
+    const int text_h = (int)((16.f / DISPLAY_SCALE_Y) + 0.5f);
+#else
+    const int text_h = 8;
+#endif
+    int y = by + (bh - (text_h > 0 ? text_h : 1)) / 2;
+    if (y < by) y = by;
     const int bx = mid_x - bw / 2;
     display.drawRect(bx, by, bw, bh);
     display.drawTextCentered(mid_x, y, label);
-    // Inflate slightly for fat-finger; used by handleTap as the activate target.
+    // Inflate hit box for fat-finger; used by handleTap as the activate target.
     const int inflate = 3;
     _aktion_x0 = (int16_t)(bx - inflate);
     _aktion_y0 = (int16_t)(by - inflate);
@@ -251,9 +261,26 @@ class HomeScreen : public UIScreen {
     _aktion_hit = true;
   }
 
-  // Max Y for page body content (stay clear of bottom Aktion button).
+  // Max Y for page body content (1px gap above one-line Aktion).
   int aktionContentCeiling(DisplayDriver& display) const {
-    return display.height() - 16;
+    return display.height() - AKTION_H - 1;
+  }
+
+  // Right-edge scroll track + thumb when a list overflows the visible window.
+  void drawListScrollCue(DisplayDriver& display, int list_y0, int list_bottom,
+                         int scroll, int visible, int count) {
+    if (count <= visible || list_bottom <= list_y0 + 4) return;
+    const int track_x = display.width() - 2;
+    const int track_h = list_bottom - list_y0;
+    display.setColor(UIColor::secondary_txt);
+    display.fillRect(track_x, list_y0, 1, track_h);
+    int maxs = count - visible;
+    int thumb_h = (track_h * visible) / count;
+    if (thumb_h < 3) thumb_h = 3;
+    if (thumb_h > track_h) thumb_h = track_h;
+    int thumb_y = list_y0 + ((track_h - thumb_h) * scroll) / maxs;
+    display.setColor(UIColor::primary_txt);
+    display.fillRect(track_x, thumb_y, 2, thumb_h);
   }
 
   void renderBatteryIndicator(DisplayDriver& display, uint16_t batteryMilliVolts) {
@@ -446,6 +473,43 @@ public:
   {
     memset(recent, 0, sizeof(recent));
     recent_next_idx = 0;
+    recent_scroll = 0;
+  }
+
+  int countRecent() const {
+    int n = 0;
+    for (int i = 0; i < UI_RECENT_LIST_SIZE; i++) {
+      if (recent[i].name[0] != 0) n++;
+    }
+    return n;
+  }
+
+  static int clampScroll(int scroll, int count, int visible) {
+    int maxs = (count > visible) ? (count - visible) : 0;
+    if (scroll < 0) return 0;
+    if (scroll > maxs) return maxs;
+    return scroll;
+  }
+
+  bool handleListScroll(int dir) {
+    if (_page == HomePage::RECENT) {
+      recent_scroll = clampScroll(recent_scroll + dir, countRecent(), recent_visible);
+      return true;
+    }
+#if UI_SENSORS_PAGE == 1
+    if (_page == HomePage::SENSORS) {
+      int vis = UI_RECENT_LIST_SIZE;
+      sensors_scroll_offset = clampScroll(sensors_scroll_offset + dir, sensors_nb, vis);
+      return true;
+    }
+#endif
+#if UI_DISCOVER_SCREEN
+    if (_page == HomePage::DISCOVERY) {
+      disc_scroll = clampScroll(disc_scroll + dir, (int)disc_nodes_count, disc_visible);
+      return true;
+    }
+#endif
+    return false;
   }
 
   void clearShutdownArmed() {
@@ -497,6 +561,7 @@ public:
     _task->getMesh()->getRNG()->random((uint8_t *) &disc_node_req_tag, 4);  // generate random tag
     memcpy(&cmd_bytes[2], &disc_node_req_tag, 4);
     disc_nodes_count = 0;
+    disc_scroll = 0;
     mesh::Packet* req = _task->getMesh()->createControlData(cmd_bytes, sizeof(cmd_bytes));
     if (req) {
       _task->getMesh()->sendZeroHop(req);
@@ -736,10 +801,27 @@ public:
       }
     } else if (_page == HomePage::RECENT) {
       display.setColor(UIColor::primary_txt);
-      int y = UI_DOTS_Y + 6;
+      const int row_h = 9;
+      const int list_y0 = UI_DOTS_Y + 5;  // clear page dots
+      const int list_bottom = display.height() - 1;
+      recent_visible = (list_bottom - list_y0) / row_h;
+      if (recent_visible < 1) recent_visible = 1;
+      int n = countRecent();
+      recent_scroll = clampScroll(recent_scroll, n, recent_visible);
+      const bool scrollable = n > recent_visible;
+      const int scroll_gutter = scrollable ? 3 : 0;
+      int y = list_y0;
+      int shown = 0;
+      int skipped = 0;
       for (int i = 0, k = recent_next_idx; i < UI_RECENT_LIST_SIZE; i++, k = (k + 1) % UI_RECENT_LIST_SIZE) {
         auto a = &recent[k];
         if (a->name[0] == 0) continue;  // empty slot
+        if (skipped < recent_scroll) {
+          skipped++;
+          continue;
+        }
+        if (shown >= recent_visible) break;
+        shown++;
         int secs = _rtc->getCurrentTime() - a->recv_timestamp;
         if (secs < 60) {
           sprintf(tmp, "%ds", secs);
@@ -750,17 +832,20 @@ public:
         }
 
         int timestamp_width = display.getTextWidth(tmp);
-        int max_name_width = display.width() - timestamp_width - 1;
+        int max_name_width = display.width() - timestamp_width - 1 - scroll_gutter;
 
         char filtered_recent_name[sizeof(a->name)];
         display.translateUTF8ToBlocks(filtered_recent_name, a->name, sizeof(filtered_recent_name));
         display.drawTextEllipsized(0, y, max_name_width, filtered_recent_name);
-        display.setCursor(display.width() - timestamp_width - 1, y);
+        display.setCursor(display.width() - timestamp_width - 1 - scroll_gutter, y);
         display.print(tmp);
-        y += 11;
+        y += row_h;
       }
-      if (y == 20) {
+      if (n == 0) {
         display.drawTextCentered(display.width() / 2, 32, "No recent adverts");
+      } else {
+        drawListScrollCue(display, list_y0, list_y0 + recent_visible * row_h,
+                          recent_scroll, recent_visible, n);
       }
 #if UI_HAS_TOUCH
     } else if (_page == HomePage::CHATS) {
@@ -978,6 +1063,7 @@ public:
       }
 
       for (int i = 0; i < (sensors_scroll?UI_RECENT_LIST_SIZE:sensors_nb); i++) {
+        if (y > display.height() - 8) break;
         uint8_t channel, type;
         if (!r.readHeader(channel, type)) { // reached end, reset
           r.reset();
@@ -1034,15 +1120,33 @@ public:
         display.print(buf);
         y = y + 12;
       }
+#ifdef RAK_WISMESHTAP
+      // TAP: vertical drag owns sensors list scroll (no auto-tick).
+      sensors_scroll_offset = clampScroll(sensors_scroll_offset, sensors_nb,
+          sensors_scroll ? UI_RECENT_LIST_SIZE : sensors_nb);
+#else
       if (sensors_scroll) sensors_scroll_offset = (sensors_scroll_offset+1)%sensors_nb;
       else sensors_scroll_offset = 0;
+#endif
 #endif
 #if UI_DISCOVER_SCREEN
     } else if (_page == HomePage::DISCOVERY) {
       int count = disc_nodes_count;
+      const bool searching = millis() < discovery_req_time + 5000;
       display.setColor(UIColor::primary_txt);
-      int y = UI_DOTS_Y + 6;
-      for (int i = 0; i < count; i++, y += 11) {
+      // Dense rows + one-line bottom Aktion → ~4 visible entries on 128×64.
+      const int row_h = 9;
+      const int list_y0 = UI_DOTS_Y + 5;  // clear page dots
+      const int list_bottom = searching ? (display.height() - 1) : aktionContentCeiling(display);
+      disc_visible = (list_bottom - list_y0) / row_h;
+      if (disc_visible < 1) disc_visible = 1;
+      disc_scroll = clampScroll(disc_scroll, count, disc_visible);
+      const bool scrollable = count > disc_visible;
+      const int scroll_gutter = scrollable ? 3 : 0;
+      int y = list_y0;
+      int end = disc_scroll + disc_visible;
+      if (end > count) end = count;
+      for (int i = disc_scroll; i < end; i++, y += row_h) {
         char name[32];
         auto a = &discovered[i];
         if ((a->name[0] == 0) || !_node_prefs->ui_nd_name) {
@@ -1058,13 +1162,20 @@ public:
           sprintf(snr_s, "%02.1f", a->snr_in);
         }
         int snr_width = display.getTextWidth(snr_s);
-        int max_name_width = display.width() - snr_width - 1;
+        int max_name_width = display.width() - snr_width - 1 - scroll_gutter;
         display.translateUTF8ToBlocks(filtered_name, name, sizeof(filtered_name));
         display.drawTextEllipsized(0, y, max_name_width, filtered_name);
-        display.setCursor(display.width() - snr_width - 1, y);
+        display.setCursor(display.width() - snr_width - 1 - scroll_gutter, y);
         display.print(snr_s);
       }
-      if (millis() < discovery_req_time + 5000) {
+      if (count == 0 && !searching) {
+        display.setColor(UIColor::secondary_txt);
+        display.drawTextCentered(display.width() / 2, 28, "No nodes yet");
+      } else {
+        drawListScrollCue(display, list_y0, list_y0 + disc_visible * row_h,
+                          disc_scroll, disc_visible, count);
+      }
+      if (searching) {
         return 1000; // more frequent updates just after req
       } else {
 #ifdef RAK_WISMESHTAP
@@ -1152,6 +1263,8 @@ public:
       // No page-entry alert splash — open directly into content.
       return true;
     }
+    if (c == KEY_UP) return handleListScroll(-1);
+    if (c == KEY_DOWN) return handleListScroll(1);
 #if UI_HAS_TOUCH
     // Title/select = rename; center on home MSG = open chats
     if (c == KEY_SELECT && _page == HomePage::FIRST) {
@@ -1242,7 +1355,7 @@ public:
 
 #if UI_HAS_TOUCH
   bool handleTap(int16_t lx, int16_t ly) override {
-    // L/R: driver fires on finger-down / horiz swipe (hold=0). Center/title: short release hold.
+    // L/R: driver fires on edge release / horiz swipe (hold=0). Center/title: short release hold.
     // Hibernate still needs a second center tap (2-tap confirm), not a longer hold.
     const uint16_t CENTER_HOLD_MS = 70;
     const bool long_enough = tap_touch.lastHoldMs() >= CENTER_HOLD_MS;
@@ -1463,6 +1576,18 @@ public:
   }
 
   bool handleInput(char c) override {
+    if (c == KEY_UP) {
+      if (num_unread > 1) {
+        head = (head + 1) % MAX_UNREAD_MSGS;
+      }
+      return true;
+    }
+    if (c == KEY_DOWN) {
+      if (num_unread > 1) {
+        head = (head + MAX_UNREAD_MSGS - 1) % MAX_UNREAD_MSGS;
+      }
+      return true;
+    }
     if (c == KEY_NEXT || c == KEY_RIGHT) {
       head = (head + MAX_UNREAD_MSGS - 1) % MAX_UNREAD_MSGS;
       num_unread--;
@@ -1935,12 +2060,11 @@ void UITask::loop() {
         _next_refresh = 0;
       }
       _auto_off = millis() + _node_prefs->ui_auto_off_delay * 1000;
-      // Vertical swipe → scroll chats list/thread only (never page nav).
+      // Vertical drag → scroll lists (never page nav). Keyboard screens keep KEY_UP/DOWN.
       int8_t scroll = tap_touch.consumeScrollDir();
       if (scroll != 0) {
-        const bool chat_scroll =
-            (curr == chats_list || curr == chat_thread);
-        if (chat_scroll && curr->handleInput(scroll < 0 ? KEY_UP : KEY_DOWN)) {
+        const bool keyboard = (curr == chat_compose || curr == name_edit);
+        if (!keyboard && curr && curr->handleInput(scroll < 0 ? KEY_UP : KEY_DOWN)) {
           _next_refresh = 0;
         }
       } else if (curr && curr->handleTap(lx, ly)) {

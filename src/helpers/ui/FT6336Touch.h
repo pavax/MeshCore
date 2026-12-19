@@ -8,10 +8,10 @@
 /**
  * FT6336U (RAK14014) touch — SoftDevice-safe + intentional-tap filtering.
  *
- * L/R page strips: emit on finger-**down** (near-zero hold/cooldown).
- * Horizontal swipe: page prev/next once travel crosses threshold.
- * Center/title/activate: emit on finger-**release** (UI applies longer hold).
- * Vertical swipe: not page nav — emits content-scroll direction for chats/lists.
+ * L/R page strips: emit on finger-**release** (so a vertical drag from the edge
+ * can still become list scroll). Horizontal swipe: page prev/next once travel
+ * crosses threshold. Center/title/activate: emit on finger-**release**.
+ * Vertical drag: not page nav — emits content-scroll steps while the finger moves.
  */
 class FT6336Touch {
 public:
@@ -23,7 +23,7 @@ public:
   // Hold duration of the last emitted tap (ms) — UI can require longer for center/activate.
   uint16_t lastHoldMs() const { return _last_hold_ms; }
   // Vertical content scroll from last poll: -1 = finger down / prev, +1 = finger up / next, 0 = none.
-  // Cleared on read so each swipe steps once.
+  // Cleared on read so each drag step is consumed once.
   int8_t consumeScrollDir() {
     int8_t d = _last_scroll_dir;
     _last_scroll_dir = 0;
@@ -40,12 +40,15 @@ private:
   // Tap filter state (logical/physical landscape coords while tracking)
   bool _tracking = false;
   bool _cancel = false;
-  bool _emitted = false;   // already fired this gesture (L/R down, horiz/vert swipe)
+  bool _emitted = false;     // already fired page swipe this gesture
+  bool _scroll_lock = false; // vertical-dominant drag owns this contact
+  bool _horiz_lock = false;  // horizontal-dominant swipe owns this contact
   uint16_t _down_rx = 0, _down_ry = 0;
   uint16_t _last_rx = 0, _last_ry = 0;
   uint16_t _max_move = 0;
   uint16_t _max_vert = 0;  // landscape Y travel (raw X) — vertical swipe
   uint16_t _max_horiz = 0; // landscape X travel (raw Y)
+  int16_t _scroll_anchor_y = 0;
   uint32_t _down_ms = 0;
   uint32_t _last_emit_ms = 0;
   uint16_t _last_hold_ms = 0;
