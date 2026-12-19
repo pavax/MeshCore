@@ -1538,11 +1538,7 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
   chat_thread = new ChatThreadScreen(this);
   chat_compose = new ChatComposeScreen(this);
   // FT6336U: lock to one bus; rate-limited poll (no INT — SoftDevice/NFC pin).
-  if (tap_touch.begin(SCREEN_TOUCH_INT, FT6336_I2C_ADDR)) {
-    char msg[28];
-    snprintf(msg, sizeof(msg), "Touch OK (I2C%d)", (int)tap_touch.busId());
-    showAlert(msg, 1200);
-  } else {
+  if (!tap_touch.begin(SCREEN_TOUCH_INT, FT6336_I2C_ADDR)) {
     showAlert("Touch not found", 1500);
   }
 #else
