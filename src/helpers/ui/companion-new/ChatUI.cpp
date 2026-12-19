@@ -83,11 +83,19 @@ bool ChatsListScreen::handleInput(char c) {
     return true;
   }
   if (n <= 0) return false;
-  if (c == KEY_PREV || c == KEY_LEFT || c == KEY_UP) {
+  if (c == KEY_UP) {
+    if (_sel > 0) _sel--;
+    return true;
+  }
+  if (c == KEY_DOWN) {
+    if (_sel < n - 1) _sel++;
+    return true;
+  }
+  if (c == KEY_PREV || c == KEY_LEFT) {
     _sel = (_sel + n - 1) % n;
     return true;
   }
-  if (c == KEY_NEXT || c == KEY_RIGHT || c == KEY_DOWN) {
+  if (c == KEY_NEXT || c == KEY_RIGHT) {
     _sel = (_sel + 1) % n;
     return true;
   }

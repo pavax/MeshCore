@@ -216,11 +216,15 @@ class HomeScreen : public UIScreen {
   uint32_t _shutdown_armed_ms;   // when armed (auto-cancel after timeout)
   int recent_next_idx;
   AdvertPath recent[UI_RECENT_LIST_SIZE];
+  int recent_scroll = 0;
+  int recent_visible = 4;
 #if UI_DISCOVER_SCREEN
   DiscoveredNode discovered[DISCOVERED_NODES_TABLE_SIZE]; // not circular, latest discovered nodes are not kept
   uint32_t disc_node_req_tag = 0;
   uint32_t disc_nodes_count = 0;
   uint32_t discovery_req_time = 0;
+  int disc_scroll = 0;
+  int disc_visible = 3;
 #endif
 
   // Last drawn Aktion button hit box (logical coords); tapping it = KEY_ENTER.
@@ -446,6 +450,43 @@ public:
   {
     memset(recent, 0, sizeof(recent));
     recent_next_idx = 0;
+    recent_scroll = 0;
+  }
+
+  int countRecent() const {
+    int n = 0;
+    for (int i = 0; i < UI_RECENT_LIST_SIZE; i++) {
+      if (recent[i].name[0] != 0) n++;
+    }
+    return n;
+  }
+
+  static int clampScroll(int scroll, int count, int visible) {
+    int maxs = (count > visible) ? (count - visible) : 0;
+    if (scroll < 0) return 0;
+    if (scroll > maxs) return maxs;
+    return scroll;
+  }
+
+  bool handleListScroll(int dir) {
+    if (_page == HomePage::RECENT) {
+      recent_scroll = clampScroll(recent_scroll + dir, countRecent(), recent_visible);
+      return true;
+    }
+#if UI_SENSORS_PAGE == 1
+    if (_page == HomePage::SENSORS) {
+      int vis = UI_RECENT_LIST_SIZE;
+      sensors_scroll_offset = clampScroll(sensors_scroll_offset + dir, sensors_nb, vis);
+      return true;
+    }
+#endif
+#if UI_DISCOVER_SCREEN
+    if (_page == HomePage::DISCOVERY) {
+      disc_scroll = clampScroll(disc_scroll + dir, (int)disc_nodes_count, disc_visible);
+      return true;
+    }
+#endif
+    return false;
   }
 
   void clearShutdownArmed() {
@@ -497,6 +538,7 @@ public:
     _task->getMesh()->getRNG()->random((uint8_t *) &disc_node_req_tag, 4);  // generate random tag
     memcpy(&cmd_bytes[2], &disc_node_req_tag, 4);
     disc_nodes_count = 0;
+    disc_scroll = 0;
     mesh::Packet* req = _task->getMesh()->createControlData(cmd_bytes, sizeof(cmd_bytes));
     if (req) {
       _task->getMesh()->sendZeroHop(req);
@@ -736,10 +778,24 @@ public:
       }
     } else if (_page == HomePage::RECENT) {
       display.setColor(UIColor::primary_txt);
-      int y = UI_DOTS_Y + 6;
+      const int row_h = 11;
+      const int list_y0 = UI_DOTS_Y + 6;
+      recent_visible = (display.height() - list_y0) / row_h;
+      if (recent_visible < 1) recent_visible = 1;
+      int n = countRecent();
+      recent_scroll = clampScroll(recent_scroll, n, recent_visible);
+      int y = list_y0;
+      int shown = 0;
+      int skipped = 0;
       for (int i = 0, k = recent_next_idx; i < UI_RECENT_LIST_SIZE; i++, k = (k + 1) % UI_RECENT_LIST_SIZE) {
         auto a = &recent[k];
         if (a->name[0] == 0) continue;  // empty slot
+        if (skipped < recent_scroll) {
+          skipped++;
+          continue;
+        }
+        if (shown >= recent_visible) break;
+        shown++;
         int secs = _rtc->getCurrentTime() - a->recv_timestamp;
         if (secs < 60) {
           sprintf(tmp, "%ds", secs);
@@ -757,9 +813,9 @@ public:
         display.drawTextEllipsized(0, y, max_name_width, filtered_recent_name);
         display.setCursor(display.width() - timestamp_width - 1, y);
         display.print(tmp);
-        y += 11;
+        y += row_h;
       }
-      if (y == 20) {
+      if (n == 0) {
         display.drawTextCentered(display.width() / 2, 32, "No recent adverts");
       }
 #if UI_HAS_TOUCH
@@ -978,6 +1034,7 @@ public:
       }
 
       for (int i = 0; i < (sensors_scroll?UI_RECENT_LIST_SIZE:sensors_nb); i++) {
+        if (y > display.height() - 8) break;
         uint8_t channel, type;
         if (!r.readHeader(channel, type)) { // reached end, reset
           r.reset();
@@ -1034,15 +1091,29 @@ public:
         display.print(buf);
         y = y + 12;
       }
+#ifdef RAK_WISMESHTAP
+      // TAP: vertical drag owns sensors list scroll (no auto-tick).
+      sensors_scroll_offset = clampScroll(sensors_scroll_offset, sensors_nb,
+          sensors_scroll ? UI_RECENT_LIST_SIZE : sensors_nb);
+#else
       if (sensors_scroll) sensors_scroll_offset = (sensors_scroll_offset+1)%sensors_nb;
       else sensors_scroll_offset = 0;
+#endif
 #endif
 #if UI_DISCOVER_SCREEN
     } else if (_page == HomePage::DISCOVERY) {
       int count = disc_nodes_count;
       display.setColor(UIColor::primary_txt);
-      int y = UI_DOTS_Y + 6;
-      for (int i = 0; i < count; i++, y += 11) {
+      const int row_h = 11;
+      const int list_y0 = UI_DOTS_Y + 6;
+      const int list_bottom = aktionContentCeiling(display);
+      disc_visible = (list_bottom - list_y0) / row_h;
+      if (disc_visible < 1) disc_visible = 1;
+      disc_scroll = clampScroll(disc_scroll, count, disc_visible);
+      int y = list_y0;
+      int end = disc_scroll + disc_visible;
+      if (end > count) end = count;
+      for (int i = disc_scroll; i < end; i++, y += row_h) {
         char name[32];
         auto a = &discovered[i];
         if ((a->name[0] == 0) || !_node_prefs->ui_nd_name) {
@@ -1152,6 +1223,8 @@ public:
       // No page-entry alert splash — open directly into content.
       return true;
     }
+    if (c == KEY_UP) return handleListScroll(-1);
+    if (c == KEY_DOWN) return handleListScroll(1);
 #if UI_HAS_TOUCH
     // Title/select = rename; center on home MSG = open chats
     if (c == KEY_SELECT && _page == HomePage::FIRST) {
@@ -1242,7 +1315,7 @@ public:
 
 #if UI_HAS_TOUCH
   bool handleTap(int16_t lx, int16_t ly) override {
-    // L/R: driver fires on finger-down / horiz swipe (hold=0). Center/title: short release hold.
+    // L/R: driver fires on edge release / horiz swipe (hold=0). Center/title: short release hold.
     // Hibernate still needs a second center tap (2-tap confirm), not a longer hold.
     const uint16_t CENTER_HOLD_MS = 70;
     const bool long_enough = tap_touch.lastHoldMs() >= CENTER_HOLD_MS;
@@ -1463,6 +1536,18 @@ public:
   }
 
   bool handleInput(char c) override {
+    if (c == KEY_UP) {
+      if (num_unread > 1) {
+        head = (head + 1) % MAX_UNREAD_MSGS;
+      }
+      return true;
+    }
+    if (c == KEY_DOWN) {
+      if (num_unread > 1) {
+        head = (head + MAX_UNREAD_MSGS - 1) % MAX_UNREAD_MSGS;
+      }
+      return true;
+    }
     if (c == KEY_NEXT || c == KEY_RIGHT) {
       head = (head + MAX_UNREAD_MSGS - 1) % MAX_UNREAD_MSGS;
       num_unread--;
@@ -1935,12 +2020,11 @@ void UITask::loop() {
         _next_refresh = 0;
       }
       _auto_off = millis() + _node_prefs->ui_auto_off_delay * 1000;
-      // Vertical swipe → scroll chats list/thread only (never page nav).
+      // Vertical drag → scroll lists (never page nav). Keyboard screens keep KEY_UP/DOWN.
       int8_t scroll = tap_touch.consumeScrollDir();
       if (scroll != 0) {
-        const bool chat_scroll =
-            (curr == chats_list || curr == chat_thread);
-        if (chat_scroll && curr->handleInput(scroll < 0 ? KEY_UP : KEY_DOWN)) {
+        const bool keyboard = (curr == chat_compose || curr == name_edit);
+        if (!keyboard && curr && curr->handleInput(scroll < 0 ? KEY_UP : KEY_DOWN)) {
           _next_refresh = 0;
         }
       } else if (curr && curr->handleTap(lx, ly)) {
