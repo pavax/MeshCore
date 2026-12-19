@@ -232,7 +232,7 @@ class HomeScreen : public UIScreen {
   int16_t _aktion_x0 = 0, _aktion_y0 = 0, _aktion_x1 = 0, _aktion_y1 = 0;
 
   // Single-line Aktion control — flush to the bottom edge, horizontally centered.
-  static constexpr int AKTION_H = 10;  // one text row + thin outline
+  static constexpr int AKTION_H = 8;  // compact one-line control + outline
   void drawAktionButton(DisplayDriver& display, const char* label) {
     display.setTextSize(1);
     const int tw = display.getTextWidth(label);
