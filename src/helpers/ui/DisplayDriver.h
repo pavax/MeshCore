@@ -42,6 +42,10 @@ public:
   // Optional geometry (default no-op). ST7789 implements for COG compass, page dots, etc.
   virtual void drawCircle(int x, int y, int radius) { (void)x; (void)y; (void)radius; }
   virtual void fillCircle(int x, int y, int radius) { (void)x; (void)y; (void)radius; }
+  // Direct RGB565 rect (no mono buffer). Used to patch charge-fill without a full frame flush.
+  virtual void fillRgbDirect(int x, int y, int w, int h, ColorVal c) {
+    (void)x; (void)y; (void)w; (void)h; (void)c;
+  }
   virtual void drawLine(int x0, int y0, int x1, int y1) {
     (void)x0; (void)y0; (void)x1; (void)y1;
   }

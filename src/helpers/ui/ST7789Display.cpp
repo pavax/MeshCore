@@ -301,6 +301,20 @@ void ST7789Display::fillCircle(int x, int y, int radius) {
   display.fillCircle(px, py, pr);
 }
 
+void ST7789Display::fillRgbDirect(int x, int y, int w, int h, ColorVal c) {
+#ifdef RAK_WISMESHTAP
+  if (w <= 0 || h <= 0) return;
+  const int px = (int)(x * SCALE_X + X_OFFSET);
+  const int py = (int)(y * SCALE_Y + Y_OFFSET);
+  const int pw = (int)(w * SCALE_X);
+  const int ph = (int)(h * SCALE_Y);
+  if (pw <= 0 || ph <= 0) return;
+  display.fillRgbRect((uint16_t)px, (uint16_t)py, (uint16_t)pw, (uint16_t)ph, (uint16_t)c);
+#else
+  (void)x; (void)y; (void)w; (void)h; (void)c;
+#endif
+}
+
 void ST7789Display::drawLine(int x0, int y0, int x1, int y1) {
   display.drawLine((int16_t)(x0 * SCALE_X + X_OFFSET), (int16_t)(y0 * SCALE_Y + Y_OFFSET),
                    (int16_t)(x1 * SCALE_X + X_OFFSET), (int16_t)(y1 * SCALE_Y + Y_OFFSET));

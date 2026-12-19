@@ -41,6 +41,7 @@ public:
   void drawRect(int x, int y, int w, int h) override;
   void drawCircle(int x, int y, int radius) override;
   void fillCircle(int x, int y, int radius) override;
+  void fillRgbDirect(int x, int y, int w, int h, ColorVal c) override;
   void drawLine(int x0, int y0, int x1, int y1) override;
   void fillTriangle(int x0, int y0, int x1, int y1, int x2, int y2) override;
   void drawCompassRose(int cx, int cy, int radius, bool valid, float headingDeg) override;
