@@ -70,3 +70,46 @@ void RAK4631Board::begin() {
   digitalWrite(SX126X_POWER_EN, HIGH);
   delay(10);   // give sx1262 some time to power up
 }
+
+void RAK4631Board::shutdownPeripherals() {
+  // Base path: soft display.turnOff (TAP keeps TFT rail/backlight for pairing),
+  // LoRa SPI powerOff, GPS stop. Then hard-kill rails for true SYSTEMOFF.
+  NRF52Board::shutdownPeripherals();
+
+  // Kill LoRa module power (base only talks SPI; rail would stay high).
+  pinMode(SX126X_POWER_EN, OUTPUT);
+  digitalWrite(SX126X_POWER_EN, LOW);
+
+  // Kill TFT backlight + 3V3_S (WB_IO2). Soft turnOff intentionally leaves these
+  // on for BLE pairing; hibernate must not latch them into SYSTEMOFF.
+#if PIN_TFT_LEDA_CTL != -1
+  pinMode(PIN_TFT_LEDA_CTL, OUTPUT);
+#ifdef PIN_TFT_LEDA_CTL_ACTIVE
+  digitalWrite(PIN_TFT_LEDA_CTL, !PIN_TFT_LEDA_CTL_ACTIVE);
+#else
+  digitalWrite(PIN_TFT_LEDA_CTL, LOW);
+#endif
+#endif
+  pinMode(PIN_3V3_EN, OUTPUT);
+  digitalWrite(PIN_3V3_EN, LOW);
+
+  // Arm housing power button (PIN_USER_BTN = WB_IO5 / pin 9) as SYSTEMOFF wake.
+  // Press = LOW with pull-up — same as Meshtastic PIN_BUTTON1 on this hardware.
+#ifdef PIN_USER_BTN
+  nrf_gpio_cfg_sense_input(g_ADigitalPinMap[PIN_USER_BTN], NRF_GPIO_PIN_PULLUP,
+                           NRF_GPIO_PIN_SENSE_LOW);
+#endif
+}
+
+void RAK4631Board::powerOff() {
+  // UI already waits for button release before calling shutdown(); settle here too
+  // so SENSE_LOW is not asserted while we enter SYSTEMOFF.
+#ifdef PIN_USER_BTN
+  uint32_t t0 = millis();
+  while (digitalRead(PIN_USER_BTN) == LOW && (millis() - t0) < 3000) {
+    delay(5);
+  }
+  delay(50);
+#endif
+  NRF52Board::powerOff();  // shutdownPeripherals() + sd_power_system_off()
+}
