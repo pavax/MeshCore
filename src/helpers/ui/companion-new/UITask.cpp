@@ -231,22 +231,21 @@ class HomeScreen : public UIScreen {
   bool _aktion_hit = false;
   int16_t _aktion_x0 = 0, _aktion_y0 = 0, _aktion_x1 = 0, _aktion_y1 = 0;
 
-  // Outlined Aktion control — always bottom of screen, horizontally centered.
+  // Single-line Aktion control — flush to the bottom edge, horizontally centered.
+  static constexpr int AKTION_H = 10;  // one text row + thin outline
   void drawAktionButton(DisplayDriver& display, const char* label) {
     display.setTextSize(1);
     const int tw = display.getTextWidth(label);
-    const int pad_x = 4;
-    const int pad_y = 2;
-    const int th = 10;  // size-1 row height in logical UI
+    const int pad_x = 3;
     const int bw = tw + pad_x * 2;
-    const int bh = th + pad_y * 2;
+    const int bh = AKTION_H;
     const int mid_x = display.width() / 2;
-    const int by = display.height() - bh - 1;  // pin to bottom
-    const int y = by + pad_y;                 // text baseline inside rect
+    const int by = display.height() - bh;  // flush bottom
+    const int y = by + 1;                 // text baseline inside one-line rect
     const int bx = mid_x - bw / 2;
     display.drawRect(bx, by, bw, bh);
     display.drawTextCentered(mid_x, y, label);
-    // Inflate slightly for fat-finger; used by handleTap as the activate target.
+    // Inflate hit box for fat-finger; used by handleTap as the activate target.
     const int inflate = 3;
     _aktion_x0 = (int16_t)(bx - inflate);
     _aktion_y0 = (int16_t)(by - inflate);
@@ -255,9 +254,26 @@ class HomeScreen : public UIScreen {
     _aktion_hit = true;
   }
 
-  // Max Y for page body content (stay clear of bottom Aktion button).
+  // Max Y for page body content (1px gap above one-line Aktion).
   int aktionContentCeiling(DisplayDriver& display) const {
-    return display.height() - 16;
+    return display.height() - AKTION_H - 1;
+  }
+
+  // Right-edge scroll track + thumb when a list overflows the visible window.
+  void drawListScrollCue(DisplayDriver& display, int list_y0, int list_bottom,
+                         int scroll, int visible, int count) {
+    if (count <= visible || list_bottom <= list_y0 + 4) return;
+    const int track_x = display.width() - 2;
+    const int track_h = list_bottom - list_y0;
+    display.setColor(UIColor::secondary_txt);
+    display.fillRect(track_x, list_y0, 1, track_h);
+    int maxs = count - visible;
+    int thumb_h = (track_h * visible) / count;
+    if (thumb_h < 3) thumb_h = 3;
+    if (thumb_h > track_h) thumb_h = track_h;
+    int thumb_y = list_y0 + ((track_h - thumb_h) * scroll) / maxs;
+    display.setColor(UIColor::primary_txt);
+    display.fillRect(track_x, thumb_y, 2, thumb_h);
   }
 
   void renderBatteryIndicator(DisplayDriver& display, uint16_t batteryMilliVolts) {
@@ -778,12 +794,15 @@ public:
       }
     } else if (_page == HomePage::RECENT) {
       display.setColor(UIColor::primary_txt);
-      const int row_h = 11;
-      const int list_y0 = UI_DOTS_Y + 6;
-      recent_visible = (display.height() - list_y0) / row_h;
+      const int row_h = 9;
+      const int list_y0 = UI_DOTS_Y + 2;
+      const int list_bottom = display.height() - 1;
+      recent_visible = (list_bottom - list_y0) / row_h;
       if (recent_visible < 1) recent_visible = 1;
       int n = countRecent();
       recent_scroll = clampScroll(recent_scroll, n, recent_visible);
+      const bool scrollable = n > recent_visible;
+      const int scroll_gutter = scrollable ? 3 : 0;
       int y = list_y0;
       int shown = 0;
       int skipped = 0;
@@ -806,17 +825,20 @@ public:
         }
 
         int timestamp_width = display.getTextWidth(tmp);
-        int max_name_width = display.width() - timestamp_width - 1;
+        int max_name_width = display.width() - timestamp_width - 1 - scroll_gutter;
 
         char filtered_recent_name[sizeof(a->name)];
         display.translateUTF8ToBlocks(filtered_recent_name, a->name, sizeof(filtered_recent_name));
         display.drawTextEllipsized(0, y, max_name_width, filtered_recent_name);
-        display.setCursor(display.width() - timestamp_width - 1, y);
+        display.setCursor(display.width() - timestamp_width - 1 - scroll_gutter, y);
         display.print(tmp);
         y += row_h;
       }
       if (n == 0) {
         display.drawTextCentered(display.width() / 2, 32, "No recent adverts");
+      } else {
+        drawListScrollCue(display, list_y0, list_y0 + recent_visible * row_h,
+                          recent_scroll, recent_visible, n);
       }
 #if UI_HAS_TOUCH
     } else if (_page == HomePage::CHATS) {
@@ -1103,13 +1125,17 @@ public:
 #if UI_DISCOVER_SCREEN
     } else if (_page == HomePage::DISCOVERY) {
       int count = disc_nodes_count;
+      const bool searching = millis() < discovery_req_time + 5000;
       display.setColor(UIColor::primary_txt);
-      const int row_h = 11;
-      const int list_y0 = UI_DOTS_Y + 6;
-      const int list_bottom = aktionContentCeiling(display);
+      // Dense rows + one-line bottom Aktion → ~4 visible entries on 128×64.
+      const int row_h = 9;
+      const int list_y0 = UI_DOTS_Y + 2;
+      const int list_bottom = searching ? (display.height() - 1) : aktionContentCeiling(display);
       disc_visible = (list_bottom - list_y0) / row_h;
       if (disc_visible < 1) disc_visible = 1;
       disc_scroll = clampScroll(disc_scroll, count, disc_visible);
+      const bool scrollable = count > disc_visible;
+      const int scroll_gutter = scrollable ? 3 : 0;
       int y = list_y0;
       int end = disc_scroll + disc_visible;
       if (end > count) end = count;
@@ -1129,13 +1155,20 @@ public:
           sprintf(snr_s, "%02.1f", a->snr_in);
         }
         int snr_width = display.getTextWidth(snr_s);
-        int max_name_width = display.width() - snr_width - 1;
+        int max_name_width = display.width() - snr_width - 1 - scroll_gutter;
         display.translateUTF8ToBlocks(filtered_name, name, sizeof(filtered_name));
         display.drawTextEllipsized(0, y, max_name_width, filtered_name);
-        display.setCursor(display.width() - snr_width - 1, y);
+        display.setCursor(display.width() - snr_width - 1 - scroll_gutter, y);
         display.print(snr_s);
       }
-      if (millis() < discovery_req_time + 5000) {
+      if (count == 0 && !searching) {
+        display.setColor(UIColor::secondary_txt);
+        display.drawTextCentered(display.width() / 2, 28, "No nodes yet");
+      } else {
+        drawListScrollCue(display, list_y0, list_y0 + disc_visible * row_h,
+                          disc_scroll, disc_visible, count);
+      }
+      if (searching) {
         return 1000; // more frequent updates just after req
       } else {
 #ifdef RAK_WISMESHTAP

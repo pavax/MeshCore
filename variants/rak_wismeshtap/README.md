@@ -53,6 +53,7 @@ Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firm
 | Horizontal swipe | Prev / next page (finger-left = next) |
 | Vertical drag | Scroll lists: Chats, thread, Recent, Discover, unread |
 | Center release (≥70 ms) | Activate (toggle GPS/BT, advert, …) |
+| Aktion button | One-line control, flush to bottom edge |
 | Home MSG center / CHATS page | Open chats list |
 | Chats row tap | Open thread (L/R scroll) |
 | Thread center / “write” | Compose + send via keyboard |
