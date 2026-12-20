@@ -1,6 +1,25 @@
 # WisMesh TAP V1 (`rak_wismeshtap`)
 
-MeshCore companion-radio target for **WisMesh TAP V1** (nRF52840 / RAK4631 + RAK14014-class ST7789).
+MeshCore companion-radio target for WisMesh TAP V1 (nRF52840 / RAK4631 + RAK14014-class ST7789 + FT6336U).
+
+## Pins
+
+| Function | Pin |
+|---|---|
+| I2C SDA / SCL | 13 / 14 |
+| TFT SPI1 MISO / MOSI / SCK | 29 / 30 / 3 |
+| TFT CS | `WB_SPI_CS` (26) |
+| TFT DC | `WB_IO4` (4) |
+| TFT RST | not wired (`-1`) |
+| TFT backlight | `WB_IO3` (21), active HIGH |
+| TFT VDD | via `WB_IO2` / `PIN_3V3_EN` (`-1`) |
+| Touch INT | `WB_IO6` (10), unused (poll mode) |
+| User button | `PIN_USER_BTN` (9) |
+| LoRa | same SX1262 map as RAK4631 |
+
+## Rail
+
+`WB_IO2` / `PIN_3V3_EN` (34) switches the shared 3V3_S rail. Board begin drives it HIGH so the TFT and FT6336U have power. GPS disable is soft-off only: the RAK12500 shares that rail, so the I2C GPS driver must not drive `WB_IO2` LOW. Hibernate cuts backlight, 3V3_S, and LoRa power, then arms the housing button as SYSTEMOFF wake.
 
 ## Build
 
@@ -8,66 +27,33 @@ MeshCore companion-radio target for **WisMesh TAP V1** (nRF52840 / RAK4631 + RAK
 pio run -e RAK_wismeshtap_companion_radio_ble
 ```
 
-Artifacts (after a successful build):
+USB companion env: `RAK_wismeshtap_companion_radio_usb`.
+
+Artifacts:
 
 - `.pio/build/RAK_wismeshtap_companion_radio_ble/firmware.hex`
-- UF2 via: `pio run -e RAK_wismeshtap_companion_radio_ble -t create_uf2`
-  → `.pio/build/RAK_wismeshtap_companion_radio_ble/firmware.uf2`
+- UF2: `pio run -e RAK_wismeshtap_companion_radio_ble -t create_uf2`
+- OTA zip: `.pio/build/RAK_wismeshtap_companion_radio_ble/firmware.zip`
 
-## Flash (UF2)
+Display scale is 2.5 × 3.75. Status icons use `DISPLAY_STATUS_ICON_SCALE=2.25`.
 
-1. Power off the TAP (or connect USB).
-2. Double-click the **reset** button to enter the RAK4631 UF2 bootloader (USB mass-storage appears, often named `RAK4631`).
-3. Copy `firmware.uf2` onto the drive; the device reboots automatically.
-4. For a clean pair when BLE acts oddly: full erase first (nRF DFU / `adafruit-nrfutil` / OpenOCD), then flash again.
+Clock: RTC is UTC. A fresh device starts at `tz_offset` 0. A saved offset stays as saved. Change it with `set tz.offset` or the app.
 
-BLE PIN: stock MeshCore path with display — **random 6-digit** each session when prefs have no saved pin (fallback define `BLE_PIN_CODE=123456` only when not randomizing). Home screen shows `Pin:######` until paired.
+BLE PIN: stock MeshCore display path, random 6-digit PIN when prefs have no saved pin. Home shows `Pin:######` until paired.
 
-Clock: RTC is UTC; TFT applies the saved `tz_offset`. A fresh device starts at `TZ_OFFSET_HOURS` (1). A saved offset of 0 stays UTC. Change it with `set tz.offset` or the app setting.
+## Flash
 
-Display: home and status pages stay on the 128×64 grid mapped full-bleed onto 320×240 (`SCALE` 2.5×3.75). Chats list, thread, and the virtual keyboard draw in native 320×240 pixels. Status XBMs are drawn with a separate isotropic scale so charge/battery chrome stays round and small; layout uses the full panel (no letterbox).
+OTA zip (preferred for https://flasher.meshcore.io):
 
-Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firmware** → select the OTA **`.zip`** (not UF2).
+1. Build the BLE env.
+2. Open https://flasher.meshcore.io, choose RAK4631, then Custom Firmware.
+3. Select the OTA `.zip`, not the UF2.
+4. Connect and flash.
 
-## Scope
+UF2:
 
-**Phase 1 (kept):** companion-touch on ST7789, random BLE PIN on display (shown on home), saved timezone, full-panel scale, modest battery chrome, button nav, TFT stay-lit.
+1. Power off the TAP, or connect USB.
+2. Double-click reset to enter the RAK4631 UF2 bootloader.
+3. Copy `firmware.uf2` onto the `RAK4631` drive.
 
-**Phase 2:** FT6336U touch + lightweight virtual keyboard (node-name edit). Tap left/right to change home pages, center to activate, title bar to edit name. GPS page shows clear ON/OFF + enable hint. No LVGL.
-
-**Phase 3:** On-device chats MVP — CHATS home page + list/thread/compose. Reuses Phase 2 keyboard. RAM-light ring (`UI_CHAT_HISTORY=12`, list 8). Received lines are stored up to the mesh text limit (160 bytes) and wrapped in the thread. On-device compose stays 48 characters. Not full Meshtastic parity (no persistent DB, no channel join UI).
-
-**Touch:** Single locked I2C bus; ~50 Hz poll; no INT on WB_IO6. **L/R on release** + **horizontal swipe** page nav (also leave Hibernate); **center/activate on release** (hold ≥5 ms); **vertical drag** scrolls lists (Chats, thread, Recent, Discover, unread preview) and never changes pages. **Hibernate:** L/R exits; only the Action button double-confirm hibernates. Enters nRF52 SYSTEMOFF with **housing power button** (`PIN_USER_BTN` / pin 9) armed as GPIO wake — press to start again (Meshtastic-like). Soft UI `turnOff` kills **backlight** (dark) but keeps 3V3_S for touch-wake / GPS rail safety; hibernate hard-kills 3V3_S + backlight + LoRa rail. Loading/splash show `FIRMWARE_VERSION` + `__DATE__ __TIME__`. Title bar: **thin globe (GPS) + BT rune** + battery (soft green charge breath while docked). Boot: no Touch-OK alert (failure still shows `Touch not found`).
-
-**GPS off (critical):** RAK12500 shares **WB_IO2 / 3V3_S** with the TFT + FT6336. GPS disable is **soft-off only** (stop polling; keep rail HIGH). Never drive WB_IO2 LOW from the I2C GPS driver — that blacks out the display and can hard-lock until reset.
-
-**GPS COG compass:** GPS page shows a Meshtastic-style rose (circle + north arrow + **N**) from u-blox **headMot** / ground speed — only while moving (≥0.5 m/s, heading acc ≤25°). Not a magnetometer; stationary → ring with “No Course”.
-
-**Status icons:** Bold 8×8 globe + BT rune at `DISPLAY_STATUS_ICON_SCALE=2.5`; RGB565 gray (off) / white (on) / amber (BT connected).
-
-## Touch / keyboard / chats
-
-| Action | Result |
-|--------|--------|
-| Touch left / right (release) | Prev / next home page |
-| Horizontal swipe | Prev / next page (finger-left = next) |
-| Vertical drag | Scroll lists: Chats, thread, Recent, Discover, unread |
-| Center release (≥5 ms) | Activate (toggle GPS/BT, advert, …) |
-| Action button | One-line control, flush to bottom edge |
-| Home MSG center / CHATS page | Open chats list |
-| Chats row tap | Open only the highlighted chat; a tap on another row does nothing |
-| Chats Back | Return home |
-| Button single press on Chats list | Open the highlighted chat |
-| Button double press on Chats list | Move highlight to the next chat |
-| Thread Back | Return to the chats list |
-| Thread Write | Compose + send via keyboard |
-| Tap title bar (longer hold) | Open name keyboard (OK saves, X cancels) |
-| Physical button short press | Next home page, or open the highlighted chat while the Chats list is open (does not shut down) |
-| Physical button hold 5 s | Hibernate / SYSTEMOFF from any page (power button wakes) |
-
-## Untested on hardware
-
-- Touch coordinate orientation on every unit (transform matches Meshtastic RAK14014)
-- Keyboard usability / SoftDevice + I2C contention
-- BLE reconnect soak with touch enabled
-- On-device send against live mesh peers / channels
+If BLE pairing is stuck, full-erase first, then flash again.
