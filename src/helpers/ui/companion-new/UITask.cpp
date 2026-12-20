@@ -2085,7 +2085,15 @@ void UITask::loop() {
   }
   #else
   if (ev == BUTTON_EVENT_CLICK) {
-    c = checkDisplayOn(KEY_NEXT);
+#if defined(RAK_WISMESHTAP) && defined(UI_HAS_TOUCH) && UI_HAS_TOUCH
+    // Chats list: one press opens the highlighted chat. Elsewhere it stays next page.
+    if (curr == chats_list) {
+      c = checkDisplayOn(KEY_ENTER);
+    } else
+#endif
+    {
+      c = checkDisplayOn(KEY_NEXT);
+    }
   } else if (ev == BUTTON_EVENT_LONG_PRESS) {
 #ifdef RAK_WISMESHTAP
     // First 8 s: keep CLI/rescue. Later: long-press hibernates from any page.
@@ -2101,9 +2109,9 @@ void UITask::loop() {
 #endif
   } else if (ev == BUTTON_EVENT_DOUBLE_CLICK) {
 #if defined(RAK_WISMESHTAP) && defined(UI_HAS_TOUCH) && UI_HAS_TOUCH
-    // Chats list: double press opens the highlighted chat. Elsewhere it stays previous.
+    // Chats list: double press moves the highlight to the next chat.
     if (curr == chats_list) {
-      c = handleDoubleClick(KEY_ENTER);
+      c = handleDoubleClick(KEY_NEXT);
     } else
 #endif
     {
