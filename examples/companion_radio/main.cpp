@@ -154,7 +154,7 @@ void setup() {
   #endif
 #ifdef RAK_WISMESHTAP
     disp->drawTextCentered(disp->width() / 2, 22, "Loading...");
-    // Show which build is flashing so TAP testers can confirm the zip.
+    // show more build information on bigger displays
     {
       char line[40];
       disp->setTextSize(1);

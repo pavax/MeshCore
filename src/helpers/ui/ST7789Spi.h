@@ -306,8 +306,8 @@ class ST7789Spi : public OLEDDisplay {
 #ifdef RAK_WISMESHTAP
   // Direct RGB565 (bypasses mono buffer). Used for TAP status chrome after the
   // mono white flush. Byte order matches display(): setRGB() swaps, LE SPI.
-  // Prefer beginRgbPass/…/endRgbPass when painting many overlays — each standalone
-  // fillRgbRect used to open/close SPI, and fillRgbCircle did that per scanline,
+  // Prefer beginRgbPass/…/endRgbPass when painting many overlays. A standalone
+  // fillRgbRect opens and closes SPI, and fillRgbCircle does that per scanline,
   // leaving a long black gap after display() wiped prior overlay pixels.
   void beginRgbPass() {
     set_CS(LOW);

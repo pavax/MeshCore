@@ -606,7 +606,7 @@ void ST7789Display::endFrame() {
 #ifdef RAK_WISMESHTAP
   // Mono display() rewrites the full panel and wipes prior RGB overlays to black.
   // Paint every overlay in one SPI pass so gray page-dots / charge fill return
-  // quickly (per-scanline fillRgbCircle used to open SPI ~7× per idle dot).
+  // quickly.
   if (_rgb_overlay_n > 0) {
     display.beginRgbPass();
     for (uint8_t i = 0; i < _rgb_overlay_n; i++) {

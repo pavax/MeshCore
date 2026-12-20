@@ -405,7 +405,7 @@ class HomeScreen : public UIScreen {
     // GPS globe / BT rune only while that radio is active (no dimmed off-state).
     // y=0: ST7789 centers 8x8 chrome in the title strip (avoids tip clipping).
     {
-      // ~8 logical ≈ glyph visual width + small pad (was 12 — too much air before battery).
+      // ~8 logical ≈ glyph visual width plus a small pad before the battery.
       const int icon_gap = 8;
       int ix = iconX - 1;
 #ifdef BLE_PIN_CODE
@@ -1838,7 +1838,7 @@ void UITask::notify(UIEventType t) {
 #if defined(PIN_BUZZER)
 switch(t){
   case UIEventType::contactMessage:
-    // gemini's pick
+    // contact message tone
     buzzer.play("MsgRcv3:d=4,o=6,b=200:32e,32g,32b,16c7");
     break;
   case UIEventType::channelMessage:
@@ -2416,7 +2416,7 @@ void UITask::toggleGPS() {
           notify(UIEventType::ack);
         }
 #ifdef RAK_WISMESHTAP
-        // Hardening: GPS soft-off must never drop 3V3_S (TFT + FT6336 share WB_IO2).
+        // GPS soft-off must never drop 3V3_S (TFT + FT6336 share WB_IO2).
         // Re-assert rail + backlight after every toggle so a bad power path cannot hard-lock.
 #ifdef PIN_3V3_EN
         pinMode(PIN_3V3_EN, OUTPUT);
