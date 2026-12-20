@@ -35,6 +35,13 @@ static int chatVisibleRows(int height, int row_h) {
   return vis < 1 ? 1 : vis;
 }
 
+// One # for channels. Stored names that already start with # keep that single mark.
+static const char* channelTag(uint8_t kind, const char* name) {
+  if (kind != CHAT_KIND_CHANNEL) return "";
+  if (name && name[0] == '#') return "";
+  return "#";
+}
+
 static const int CHAT_LINE_H = 19;  // ArialMT_Plain_16 glyph height
 
 // Count wrapped lines for text drawn at the current font, without painting.
@@ -263,7 +270,7 @@ int ChatsListScreen::render(DisplayDriver& display) {
     }
 
     char label[40];
-    const char* tag = (e->kind == CHAT_KIND_CHANNEL) ? "#" : "";
+    const char* tag = channelTag(e->kind, e->name);
     if (e->unread > 0) {
       snprintf(label, sizeof(label), "%s%s (%u)", tag, e->name, (unsigned)e->unread);
     } else {
@@ -388,7 +395,7 @@ int ChatThreadScreen::render(DisplayDriver& display) {
   display.setColor(UIColor::title_txt);
   display.setTextSize(1);
   char title[36];
-  snprintf(title, sizeof(title), "%s%s", (_kind == CHAT_KIND_CHANNEL) ? "#" : "", _name);
+  snprintf(title, sizeof(title), "%s%s", channelTag(_kind, _name), _name);
   char filtered[72];
   display.translateUTF8ToBlocks(filtered, title, sizeof(filtered));
   display.drawTextEllipsized(4, text_y, display.width() - 8, filtered);
