@@ -12,9 +12,9 @@ static const int CHAT_THREAD_ROW_H = 22;
 static const int CHAT_LIST_Y0 = CHAT_TITLE_H + 4;
 static const int CHAT_SIDE_L = 48;
 static const int CHAT_SIDE_R = 272;
-// Same bottom Aktion band as the other TAP pages, sized for native pixels.
-static const int CHAT_BTN_H = 36;
-static const int CHAT_BTN_BAND = 44;
+// Bottom buttons stay full width. Height is shorter so the list and thread gain the space.
+static const int CHAT_BTN_H = 28;
+static const int CHAT_BTN_BAND = 34;
 #else
 static const int CHAT_TITLE_H = UI_TITLE_H;
 static const int CHAT_LIST_ROW_H = 12;
@@ -169,7 +169,7 @@ static void drawChatBtn(DisplayDriver& display, const ChatBtn& b, const char* la
   display.setColor(UIColor::title_txt);
   display.drawRect(b.x, b.y, b.w, b.h);
   const int tw = display.getTextWidth(label);
-  display.setCursor(b.x + (b.w - tw) / 2, b.y + (b.h - 16) / 2);
+  display.setCursor(b.x + (b.w - tw) / 2, b.y + (b.h - 19) / 2);
   display.print(label);
 }
 
