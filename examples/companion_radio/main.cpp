@@ -152,21 +152,7 @@ void setup() {
   #ifdef ST7789
     disp->setTextSize(2);
   #endif
-#ifdef RAK_WISMESHTAP
-    disp->drawTextCentered(disp->width() / 2, 22, "Loading...");
-    // show more build information on bigger displays
-    {
-      char line[40];
-      disp->setTextSize(1);
-      disp->setColor(UIColor::secondary_txt);
-      snprintf(line, sizeof(line), "%s", FIRMWARE_VERSION);
-      disp->drawTextCentered(disp->width() / 2, 40, line);
-      snprintf(line, sizeof(line), "%s %s", __DATE__, __TIME__);
-      disp->drawTextCentered(disp->width() / 2, 52, line);
-    }
-#else
     disp->drawTextCentered(disp->width() / 2, 28, "Loading...");
-#endif
     disp->endFrame();
   }
 #endif

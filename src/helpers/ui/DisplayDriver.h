@@ -25,7 +25,6 @@ public:
   // TAP ST7789: switch a frame between the stretched 128×64 grid and native
   // panel pixels (320×240). Other drivers ignore this.
   virtual void setNativePixels(bool enabled) { (void)enabled; }
-  virtual bool usesNativePixels() const { return false; }
 
   virtual bool isOn() = 0;
   virtual bool isEink() { return false; } // default to non-eink, override in eink drivers
@@ -49,18 +48,11 @@ public:
     (void)radius;
     drawRect(x, y, w, h);
   }
-  // Optional geometry (default no-op). ST7789 implements for COG compass, page dots, etc.
-  virtual void drawCircle(int x, int y, int radius) { (void)x; (void)y; (void)radius; }
+  // Optional geometry (default no-op). ST7789 implements for TAP page dots.
   virtual void fillCircle(int x, int y, int radius) { (void)x; (void)y; (void)radius; }
   // Direct RGB565 rect (no mono buffer). Used to patch charge-fill without a full frame flush.
   virtual void fillRgbDirect(int x, int y, int w, int h, ColorVal c) {
     (void)x; (void)y; (void)w; (void)h; (void)c;
-  }
-  virtual void drawLine(int x0, int y0, int x1, int y1) {
-    (void)x0; (void)y0; (void)x1; (void)y1;
-  }
-  virtual void fillTriangle(int x0, int y0, int x1, int y1, int x2, int y2) {
-    (void)x0; (void)y0; (void)x1; (void)y1; (void)x2; (void)y2;
   }
   // Meshtastic-style COG rose: circle + north arrow + "N". headingDeg = COG; top = forward.
   // When !valid, draws the ring and leaves the caller to stamp status text.

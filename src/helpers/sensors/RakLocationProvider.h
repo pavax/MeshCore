@@ -72,11 +72,6 @@ public:
         return true;
     }
 
-    long getGroundSpeedMmS() override {
-        if (!_useI2c || !_gpsOn || !_driver.hasFix()) return 0;
-        return _driver.getGroundSpeedMmS();
-    }
-
     bool isValid() override {
         return _useI2c ? _driver.hasFix() : _nmea.isValid();
     }

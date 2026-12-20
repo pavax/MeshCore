@@ -59,7 +59,6 @@ public:
         (void)deg_out;
         return false;
     }
-    virtual long getGroundSpeedMmS() { return 0; }
     virtual bool isValid() = 0;                       // current fix is valid
     virtual bool hasValidFix() { return getLastFix().valid || isValid(); }  // a valid fix was obtained at some point
     virtual LastFix getLastFix() const { return _lastFix; }  // snapshot of the last valid fix
