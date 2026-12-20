@@ -985,14 +985,6 @@ void MyMesh::begin() {
 
   _active_ble_pin = _prefs.ble_pin;
 
-#ifdef RAK_WISMESHTAP
-  // Existing installs may still have tz_offset=0 (UTC on TFT). Default Zurich winter CET.
-  // Summer DST (CEST) is +2 — set via app/CLI: set tz.offset 2
-  if (_prefs.tz_offset == 0.0f) {
-    _prefs.tz_offset = 1.0f;
-  }
-#endif
-
   resetContacts();
   _store->loadContacts(this);
   bootstrapRTCfromContacts();
