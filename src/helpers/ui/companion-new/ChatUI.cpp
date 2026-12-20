@@ -398,6 +398,8 @@ void ChatThreadScreen::open(uint8_t kind, const uint8_t* pubkey8, uint8_t channe
   _kind = kind;
   _channel_idx = channel_idx;
   _scroll = 0;
+  _line_scroll = 0;
+  _line_scroll_max = 0;
   if (pubkey8) memcpy(_pubkey, pubkey8, 8);
   else memset(_pubkey, 0, sizeof(_pubkey));
   _name[0] = 0;
@@ -408,8 +410,76 @@ void ChatThreadScreen::open(uint8_t kind, const uint8_t* pubkey8, uint8_t channe
   _task->chatStore().clearUnread(kind, _pubkey, channel_idx);
 }
 
+// Draw wrapped body lines whose baseline sits inside [clip_top, clip_bottom).
+static void drawWrappedBody(DisplayDriver& display, const char* text, int x, int y, int max_w,
+                            int clip_top, int clip_bottom) {
+  if (!text || !text[0] || max_w <= 0) return;
+  char line[UI_CHAT_MSG_LEN * 2 + 1];
+  int line_len = 0;
+  int line_w = 0;
+  auto flush = [&](int line_y) {
+    line[line_len] = 0;
+    if (line_y >= clip_top && line_y + CHAT_LINE_H <= clip_bottom) {
+      display.setCursor(x, line_y);
+      display.print(line);
+    }
+    line_len = 0;
+    line_w = 0;
+  };
+  const char* p = text;
+  int line_y = y;
+  while (*p) {
+    if (*p == '\n') {
+      flush(line_y);
+      line_y += CHAT_LINE_H;
+      p++;
+      continue;
+    }
+    const char* word = p;
+    while (*p && *p != ' ' && *p != '\n') p++;
+    char piece[UI_CHAT_MSG_LEN * 2 + 1];
+    int len = (int)(p - word);
+    if (len > UI_CHAT_MSG_LEN * 2) len = UI_CHAT_MSG_LEN * 2;
+    memcpy(piece, word, len);
+    piece[len] = 0;
+    int ww = display.getTextWidth(piece);
+    int space_w = (line_w > 0) ? display.getTextWidth(" ") : 0;
+    if (ww > max_w) {
+      if (line_w > 0) {
+        flush(line_y);
+        line_y += CHAT_LINE_H;
+      }
+      for (int i = 0; piece[i]; i++) {
+        char one[2] = { piece[i], 0 };
+        int cw = display.getTextWidth(one);
+        if (line_w > 0 && line_w + cw > max_w) {
+          flush(line_y);
+          line_y += CHAT_LINE_H;
+        }
+        if (line_len + 1 < (int)sizeof(line)) line[line_len++] = piece[i];
+        line_w += cw;
+      }
+    } else if (line_w > 0 && line_w + space_w + ww > max_w) {
+      flush(line_y);
+      line_y += CHAT_LINE_H;
+      memcpy(line, piece, len);
+      line_len = len;
+      line_w = ww;
+    } else {
+      if (line_w > 0 && line_len + 1 < (int)sizeof(line)) line[line_len++] = ' ';
+      if (line_len + len < (int)sizeof(line)) {
+        memcpy(line + line_len, piece, len);
+        line_len += len;
+      }
+      line_w += space_w + ww;
+    }
+    if (*p == ' ') p++;
+  }
+  if (line_len > 0 || line_y == y) flush(line_y);
+}
+
 int ChatThreadScreen::render(DisplayDriver& display) {
-  ChatMsg buf[UI_CHAT_HISTORY];
+  static ChatMsg buf[UI_CHAT_HISTORY];
   int n = _task->chatStore().collectThread(_kind, _pubkey, _channel_idx, buf, UI_CHAT_HISTORY);
   const int title_h = CHAT_TITLE_H;
   const int text_y = (title_h > 16) ? 8 : 2;
@@ -475,8 +545,24 @@ int ChatThreadScreen::render(DisplayDriver& display) {
     }
   }
 
+  // A bubble taller than the thread area is shown alone and scrolled by line.
+  const bool tall = heights[_scroll] > content_h;
+  if (tall) {
+    last = _scroll;
+    total = heights[_scroll];
+    int max_line = total - content_h;
+    if (max_line < 0) max_line = 0;
+    if (_line_scroll > max_line) _line_scroll = max_line;
+    if (_line_scroll < 0) _line_scroll = 0;
+    _line_scroll_max = max_line;
+  } else {
+    _line_scroll = 0;
+    _line_scroll_max = 0;
+  }
+
   int y = list_y0;
-  if (total < content_h) y = list_y0 + (content_h - total);
+  if (tall) y = list_y0 - _line_scroll;
+  else if (total < content_h) y = list_y0 + (content_h - total);
 
   // Older messages above, newer below. Full-width bubbles, not left/right aligned.
   for (int i = last; i >= _scroll; i--) {
@@ -494,22 +580,38 @@ int ChatThreadScreen::render(DisplayDriver& display) {
     const int bubble_h = CHAT_BUBBLE_PAD + CHAT_META_H + 2 + body_lines * CHAT_LINE_H + CHAT_BUBBLE_PAD;
 
     display.setColor(UIColor::primary_txt);
-    display.drawRoundRect(4, y, bubble_w, bubble_h, CHAT_BUBBLE_R);
+    if (!tall) {
+      display.drawRoundRect(4, y, bubble_w, bubble_h, CHAT_BUBBLE_R);
+    } else {
+      // Keep the outline inside the thread area so it does not cover the buttons.
+      int top = y < list_y0 ? list_y0 : y;
+      int bot = y + bubble_h;
+      if (bot > content_bottom) bot = content_bottom;
+      if (bot > top) display.drawRect(4, top, bubble_w, bot - top);
+    }
 
     char time_s[8];
     const bool have_time = formatMsgTime(_task, m.timestamp, time_s, sizeof(time_s));
     display.setTextSize(0);
     int time_w = have_time ? display.getTextWidth(time_s) : 0;
     const int name_w = text_w - (have_time ? time_w + 6 : 0);
-    display.drawTextEllipsized(4 + CHAT_BUBBLE_PAD, y + CHAT_BUBBLE_PAD, name_w > 8 ? name_w : text_w, sender_f);
-    if (have_time) {
-      display.setCursor(4 + bubble_w - CHAT_BUBBLE_PAD - time_w, y + CHAT_BUBBLE_PAD);
-      display.print(time_s);
+    const int meta_y = y + CHAT_BUBBLE_PAD;
+    if (!tall || (meta_y >= list_y0 && meta_y + CHAT_META_H <= content_bottom)) {
+      display.drawTextEllipsized(4 + CHAT_BUBBLE_PAD, meta_y, name_w > 8 ? name_w : text_w, sender_f);
+      if (have_time) {
+        display.setCursor(4 + bubble_w - CHAT_BUBBLE_PAD - time_w, meta_y);
+        display.print(time_s);
+      }
     }
 
     display.setTextSize(1);
-    display.setCursor(4 + CHAT_BUBBLE_PAD, y + CHAT_BUBBLE_PAD + CHAT_META_H + 2);
-    display.printWordWrap(body_f, text_w);
+    const int body_y = y + CHAT_BUBBLE_PAD + CHAT_META_H + 2;
+    if (!tall) {
+      display.setCursor(4 + CHAT_BUBBLE_PAD, body_y);
+      display.printWordWrap(body_f, text_w);
+    } else {
+      drawWrappedBody(display, body_f, 4 + CHAT_BUBBLE_PAD, body_y, text_w, list_y0, content_bottom);
+    }
     y += bubble_h + CHAT_BUBBLE_GAP;
   }
 
@@ -525,10 +627,21 @@ bool ChatThreadScreen::handleInput(char c) {
     return true;
   }
   if (c == KEY_PREV || c == KEY_LEFT || c == KEY_UP) {
+    if (_line_scroll < _line_scroll_max) {
+      _line_scroll += CHAT_LINE_H;
+      if (_line_scroll > _line_scroll_max) _line_scroll = _line_scroll_max;
+      return true;
+    }
     _scroll++;
+    _line_scroll = 0;
     return true;
   }
   if (c == KEY_NEXT || c == KEY_RIGHT || c == KEY_DOWN) {
+    if (_line_scroll > 0) {
+      _line_scroll -= CHAT_LINE_H;
+      if (_line_scroll < 0) _line_scroll = 0;
+      return true;
+    }
     if (_scroll > 0) _scroll--;
     return true;
   }

@@ -334,7 +334,8 @@ static void tapPrepareUtf8(char* dest, size_t dest_sz, const char* src) {
 
 void ST7789Display::print(const char* str) {
 #ifdef RAK_WISMESHTAP
-  char prepared[192];
+  // Latin-1 bytes expand to two UTF-8 bytes. A full 160-byte mesh line needs room past 192.
+  char prepared[384];
   tapPrepareUtf8(prepared, sizeof(prepared), str);
   display.drawString(_x, _y, prepared);
 #else
@@ -344,7 +345,7 @@ void ST7789Display::print(const char* str) {
 
 void ST7789Display::printWordWrap(const char* str, int max_width) {
 #ifdef RAK_WISMESHTAP
-  char prepared[192];
+  char prepared[384];
   tapPrepareUtf8(prepared, sizeof(prepared), str);
   display.drawStringMaxWidth(_x, _y, mapW(max_width), prepared);
 #else
@@ -571,7 +572,7 @@ void ST7789Display::drawXbm(int x, int y, const uint8_t* bits, int w, int h) {
 
 uint16_t ST7789Display::getTextWidth(const char* str) {
 #ifdef RAK_WISMESHTAP
-  char prepared[192];
+  char prepared[384];
   tapPrepareUtf8(prepared, sizeof(prepared), str);
   const float sx = scaleX();
   const uint16_t px = display.getStringWidth(prepared, (uint16_t)strlen(prepared), true);

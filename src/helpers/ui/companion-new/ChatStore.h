@@ -11,7 +11,8 @@
   #define UI_CHAT_HISTORY 12
 #endif
 #ifndef UI_CHAT_MSG_LEN
-  #define UI_CHAT_MSG_LEN 48
+  // Full mesh text is MAX_TEXT_LEN (160), including a channel "name: " prefix.
+  #define UI_CHAT_MSG_LEN 161
 #endif
 #ifndef UI_CHAT_LIST_SIZE
   #define UI_CHAT_LIST_SIZE 8
@@ -60,8 +61,26 @@ class ChatStore {
   static void copyTrunc(char* dest, size_t dest_sz, const char* src) {
     if (!dest_sz) return;
     if (!src) { dest[0] = 0; return; }
-    strncpy(dest, src, dest_sz - 1);
-    dest[dest_sz - 1] = 0;
+    size_t n = 0;
+    while (src[n] && n + 1 < dest_sz) n++;
+    // If the cut lands inside a UTF-8 sequence, drop the partial character.
+    if (src[n] != 0) {
+      size_t i = 0;
+      size_t good = 0;
+      while (i < n) {
+        unsigned char c = (unsigned char)src[i];
+        size_t need = 1;
+        if (c >= 0xC0 && c < 0xE0) need = 2;
+        else if (c >= 0xE0 && c < 0xF0) need = 3;
+        else if (c >= 0xF0 && c < 0xF8) need = 4;
+        if (i + need > n) break;
+        i += need;
+        good = i;
+      }
+      n = good;
+    }
+    memcpy(dest, src, n);
+    dest[n] = 0;
   }
 
   bool sameChat(const ChatMsg& m, uint8_t kind, const uint8_t* pubkey8, uint8_t channel_idx) const {

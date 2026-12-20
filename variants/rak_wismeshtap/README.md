@@ -35,7 +35,7 @@ Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firm
 
 **Phase 2:** FT6336U touch + lightweight virtual keyboard (node-name edit). Tap left/right to change home pages, center to activate, title bar to edit name. GPS page shows clear ON/OFF + enable hint. No LVGL.
 
-**Phase 3:** On-device chats MVP — CHATS home page + list/thread/compose. Reuses Phase 2 keyboard. RAM-light ring (`UI_CHAT_HISTORY=12`, list 8). Not full Meshtastic parity (no persistent DB, no channel join UI, 48-char compose).
+**Phase 3:** On-device chats MVP — CHATS home page + list/thread/compose. Reuses Phase 2 keyboard. RAM-light ring (`UI_CHAT_HISTORY=12`, list 8). Received lines are stored up to the mesh text limit (160 bytes) and wrapped in the thread. On-device compose stays 48 characters. Not full Meshtastic parity (no persistent DB, no channel join UI).
 
 **Touch:** Single locked I2C bus; ~50 Hz poll; no INT on WB_IO6. **L/R on release** + **horizontal swipe** page nav (also leave Hibernate); **center/activate on release** (hold ≥5 ms); **vertical drag** scrolls lists (Chats, thread, Recent, Discover, unread preview) and never changes pages. **Hibernate (Ruhemodus):** L/R exits; only Aktion double-confirm hibernates. Enters nRF52 SYSTEMOFF with **housing power button** (`PIN_USER_BTN` / pin 9) armed as GPIO wake — press to start again (Meshtastic-like). Soft UI `turnOff` kills **backlight** (dark) but keeps 3V3_S for touch-wake / GPS rail safety; hibernate hard-kills 3V3_S + backlight + LoRa rail. Loading/splash show `FIRMWARE_VERSION` + `__DATE__ __TIME__`. Title bar: **thin globe (GPS) + BT rune** + battery (soft green charge breath while docked). Boot: no Touch-OK alert (failure still shows `Touch not found`).
 
