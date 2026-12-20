@@ -7,7 +7,7 @@
 
 #ifdef RAK_WISMESHTAP
 static const int CHAT_TITLE_H = 32;
-static const int CHAT_LIST_ROW_H = 44;
+static const int CHAT_LIST_ROW_H = 32;
 static const int CHAT_THREAD_ROW_H = 22;
 static const int CHAT_LIST_Y0 = CHAT_TITLE_H + 4;
 static const int CHAT_SIDE_L = 48;
@@ -261,8 +261,8 @@ int ChatsListScreen::render(DisplayDriver& display) {
     char filtered[80];
     display.translateUTF8ToBlocks(filtered, label, sizeof(filtered));
 #ifdef RAK_WISMESHTAP
-    display.setTextSize(2);
-    const int text_row_y = y + (row_h - 28) / 2;
+    display.setTextSize(1);
+    const int text_row_y = y + (row_h - 19) / 2;
 #else
     const int text_row_y = y + ((row_h > 16) ? 3 : 0);
 #endif
