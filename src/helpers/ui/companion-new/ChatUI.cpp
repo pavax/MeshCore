@@ -42,7 +42,11 @@ static const char* channelTag(uint8_t kind, const char* name) {
   return "#";
 }
 
-static const int CHAT_LINE_H = 19;  // ArialMT_Plain_16 glyph height
+static const int CHAT_LINE_H = 19;  // ArialMT_Plain_16 body
+static const int CHAT_META_H = 13;  // ArialMT_Plain_10 sender and time
+static const int CHAT_BUBBLE_PAD = 5;
+static const int CHAT_BUBBLE_GAP = 4;
+static const int CHAT_BUBBLE_R = 6;
 
 // Count wrapped lines for text drawn at the current font, without painting.
 static int wrappedLineCount(DisplayDriver& display, const char* text, int max_w) {
@@ -131,14 +135,21 @@ static bool formatMsgTime(UITask* task, uint32_t ts, char* out, size_t out_sz) {
   return true;
 }
 
+static int threadBubbleInnerW(int bubble_w) {
+  int inner = bubble_w - CHAT_BUBBLE_PAD * 2;
+  return inner < 8 ? 8 : inner;
+}
+
 static int threadBlockHeight(DisplayDriver& display, UITask* task, const ChatMsg& m, int text_w) {
   char sender[32];
   const char* body = m.text;
   threadSenderAndBody(task, m, sender, sizeof(sender), body);
   char filtered[UI_CHAT_MSG_LEN * 2 + 1];
+  display.setTextSize(1);
   display.translateUTF8ToBlocks(filtered, body, sizeof(filtered));
-  int lines = 1 + wrappedLineCount(display, filtered, text_w);
-  return lines * CHAT_LINE_H + 8;  // body, then gap and a divider
+  int lines = wrappedLineCount(display, filtered, text_w);
+  if (lines < 1) lines = 1;
+  return CHAT_BUBBLE_PAD + CHAT_META_H + 2 + lines * CHAT_LINE_H + CHAT_BUBBLE_PAD + CHAT_BUBBLE_GAP;
 }
 
 #ifdef RAK_WISMESHTAP
@@ -426,8 +437,11 @@ int ChatThreadScreen::render(DisplayDriver& display) {
   const int list_y0 = CHAT_LIST_Y0;
   const int content_bottom = chatListBottom(display.height());
   const int content_h = content_bottom - list_y0;
-  const int text_w = display.width() - 16;
   display.setTextSize(1);
+
+  // Width is settled after we know whether the scroll cue needs a gutter.
+  int bubble_w = display.width() - 8;
+  int text_w = threadBubbleInnerW(bubble_w);
 
   int heights[UI_CHAT_HISTORY];
   for (int i = 0; i < n; i++) {
@@ -445,12 +459,26 @@ int ChatThreadScreen::render(DisplayDriver& display) {
     total += heights[i];
     last = i;
   }
-  const int draw_w = text_w;
+  const bool scrollable = (_scroll > 0) || (last < n - 1);
+  if (scrollable) {
+    bubble_w = display.width() - 12;
+    text_w = threadBubbleInnerW(bubble_w);
+    total = 0;
+    last = _scroll;
+    for (int i = 0; i < n; i++) {
+      heights[i] = threadBlockHeight(display, _task, buf[i], text_w);
+    }
+    for (int i = _scroll; i < n; i++) {
+      if (i > _scroll && total + heights[i] > content_h) break;
+      total += heights[i];
+      last = i;
+    }
+  }
 
   int y = list_y0;
   if (total < content_h) y = list_y0 + (content_h - total);
 
-  // Older messages above, newer below.
+  // Older messages above, newer below. Full-width bubbles, not left/right aligned.
   for (int i = last; i >= _scroll; i--) {
     const ChatMsg& m = buf[i];
     char sender[32];
@@ -459,31 +487,30 @@ int ChatThreadScreen::render(DisplayDriver& display) {
     char sender_f[64];
     display.translateUTF8ToBlocks(sender_f, sender, sizeof(sender_f));
     char body_f[UI_CHAT_MSG_LEN * 2 + 1];
+    display.setTextSize(1);
     display.translateUTF8ToBlocks(body_f, body, sizeof(body_f));
+    int body_lines = wrappedLineCount(display, body_f, text_w);
+    if (body_lines < 1) body_lines = 1;
+    const int bubble_h = CHAT_BUBBLE_PAD + CHAT_META_H + 2 + body_lines * CHAT_LINE_H + CHAT_BUBBLE_PAD;
+
+    display.setColor(UIColor::primary_txt);
+    display.drawRoundRect(4, y, bubble_w, bubble_h, CHAT_BUBBLE_R);
 
     char time_s[8];
     const bool have_time = formatMsgTime(_task, m.timestamp, time_s, sizeof(time_s));
-    int time_w = 0;
-    if (have_time) time_w = display.getTextWidth(time_s);
-    const int name_w = draw_w - (have_time ? time_w + 8 : 0);
-
-    display.setColor(UIColor::secondary_txt);
-    display.drawTextEllipsized(4, y, name_w > 8 ? name_w : draw_w, sender_f);
+    display.setTextSize(0);
+    int time_w = have_time ? display.getTextWidth(time_s) : 0;
+    const int name_w = text_w - (have_time ? time_w + 6 : 0);
+    display.drawTextEllipsized(4 + CHAT_BUBBLE_PAD, y + CHAT_BUBBLE_PAD, name_w > 8 ? name_w : text_w, sender_f);
     if (have_time) {
-      display.setCursor(display.width() - 8 - time_w, y);
+      display.setCursor(4 + bubble_w - CHAT_BUBBLE_PAD - time_w, y + CHAT_BUBBLE_PAD);
       display.print(time_s);
     }
-    y += CHAT_LINE_H;
 
-    display.setColor(m.outgoing ? UIColor::secondary_txt : UIColor::primary_txt);
-    display.setCursor(4, y);
-    display.printWordWrap(body_f, draw_w);
-    int body_lines = wrappedLineCount(display, body_f, draw_w);
-    y += body_lines * CHAT_LINE_H + 3;
-
-    display.setColor(UIColor::secondary_txt);
-    display.drawLine(4, y, display.width() - 8, y);
-    y += 5;
+    display.setTextSize(1);
+    display.setCursor(4 + CHAT_BUBBLE_PAD, y + CHAT_BUBBLE_PAD + CHAT_META_H + 2);
+    display.printWordWrap(body_f, text_w);
+    y += bubble_h + CHAT_BUBBLE_GAP;
   }
 
   int max_scroll = (n > 1) ? (n - 1) : 0;

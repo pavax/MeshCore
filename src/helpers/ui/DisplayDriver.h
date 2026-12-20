@@ -44,6 +44,11 @@ public:
   virtual void printWordWrap(const char* str, int max_width) { print(str); }   // fallback to basic print() if no override
   virtual void fillRect(int x, int y, int w, int h) = 0;
   virtual void drawRect(int x, int y, int w, int h) = 0;
+  // Rounded outline in the current draw buffer. Default falls back to a square rect.
+  virtual void drawRoundRect(int x, int y, int w, int h, int radius) {
+    (void)radius;
+    drawRect(x, y, w, h);
+  }
   // Optional geometry (default no-op). ST7789 implements for COG compass, page dots, etc.
   virtual void drawCircle(int x, int y, int radius) { (void)x; (void)y; (void)radius; }
   virtual void fillCircle(int x, int y, int radius) { (void)x; (void)y; (void)radius; }

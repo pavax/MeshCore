@@ -50,6 +50,7 @@ public:
   void printWordWrap(const char* str, int max_width) override;
   void fillRect(int x, int y, int w, int h) override;
   void drawRect(int x, int y, int w, int h) override;
+  void drawRoundRect(int x, int y, int w, int h, int radius) override;
   void drawCircle(int x, int y, int radius) override;
   void fillCircle(int x, int y, int radius) override;
   void fillRgbDirect(int x, int y, int w, int h, ColorVal c) override;

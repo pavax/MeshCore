@@ -221,6 +221,9 @@ void ST7789Display::startFrame(ColorVal bkg) {
 
 void ST7789Display::setTextSize(int sz) {
   switch(sz) {
+    case 0 :
+      display.setFont(ArialMT_Plain_10);
+      break;
     case 1 :
       display.setFont(ArialMT_Plain_16);
       break;
@@ -369,6 +372,29 @@ void ST7789Display::fillRect(int x, int y, int w, int h) {
 
 void ST7789Display::drawRect(int x, int y, int w, int h) {
   display.drawRect(mapX(x), mapY(y), mapW(w), mapH(h));
+}
+
+void ST7789Display::drawRoundRect(int x, int y, int w, int h, int radius) {
+  if (w <= 2 || h <= 2) return;
+  if (radius < 1) {
+    drawRect(x, y, w, h);
+    return;
+  }
+  if (radius * 2 > w) radius = w / 2;
+  if (radius * 2 > h) radius = h / 2;
+  const int px = mapX(x);
+  const int py = mapY(y);
+  const int pw = mapW(w);
+  const int ph = mapH(h);
+  // 1-bit buffer: lines plus corner arcs. Flush paints the set pixels white.
+  display.drawHorizontalLine(px + radius, py, pw - radius * 2);
+  display.drawHorizontalLine(px + radius, py + ph - 1, pw - radius * 2);
+  display.drawVerticalLine(px, py + radius, ph - radius * 2);
+  display.drawVerticalLine(px + pw - 1, py + radius, ph - radius * 2);
+  display.drawCircleQuads(px + radius, py + radius, radius, 0x2);
+  display.drawCircleQuads(px + pw - radius - 1, py + radius, radius, 0x1);
+  display.drawCircleQuads(px + radius, py + ph - radius - 1, radius, 0x4);
+  display.drawCircleQuads(px + pw - radius - 1, py + ph - radius - 1, radius, 0x8);
 }
 
 void ST7789Display::drawCircle(int x, int y, int radius) {
