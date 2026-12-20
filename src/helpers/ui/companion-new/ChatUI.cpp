@@ -384,7 +384,8 @@ bool ChatsListScreen::handleTap(int16_t lx, int16_t ly) {
     int row = (ly - list_y0) / row_h;
     int i = _scroll + row;
     if (i >= 0 && i < n) {
-      _sel = i;
+      // A tap opens only the already highlighted row. Other rows stay unselected.
+      if (i != _sel) return true;
       return handleInput(KEY_ENTER);
     }
   }

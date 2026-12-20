@@ -55,7 +55,7 @@ Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firm
 | Center release (≥5 ms) | Activate (toggle GPS/BT, advert, …) |
 | Aktion button | One-line control, flush to bottom edge |
 | Home MSG center / CHATS page | Open chats list |
-| Chats row tap | Open that chat |
+| Chats row tap | Open only the highlighted chat; a tap on another row does nothing |
 | Chats Zurück | Return home |
 | Button single press on Chats list | Open the highlighted chat |
 | Button double press on Chats list | Move highlight to the next chat |
