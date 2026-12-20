@@ -2,6 +2,7 @@
 
 #include "ST7789Display.h"
 #include <math.h>
+#include <string.h>
 
 #ifndef X_OFFSET
 #define X_OFFSET 0  // No offset needed for landscape
@@ -257,42 +258,72 @@ void ST7789Display::setCursor(int x, int y) {
 }
 
 #ifdef RAK_WISMESHTAP
-// Draw-only fold. Stored and radio text stay unchanged.
-static void tapFoldUmlauts(char* dest, size_t dest_sz, const char* src) {
+// ArialMT fonts cover 0x21-0x7E and 0xA1-0xFF. Space has a width but no bitmap.
+static bool tapGlyphDrawable(uint8_t code) {
+  if (code == 0x20 || code == 0x0A) return true;
+  if (code >= 0x21 && code <= 0x7E) return true;
+  if (code >= 0xA1 && code <= 0xFF) return true;
+  return false;
+}
+
+static bool tapAppend(char* dest, size_t dest_sz, size_t& j, const char* bytes, size_t n) {
+  if (j + n >= dest_sz) return false;
+  memcpy(dest + j, bytes, n);
+  j += n;
+  return true;
+}
+
+// Keep drawable UTF-8, including umlauts. One '?' replaces each missing glyph
+// or broken sequence. Stored and radio text stay unchanged.
+static void tapPrepareUtf8(char* dest, size_t dest_sz, const char* src) {
   if (!dest || dest_sz == 0) return;
   dest[0] = 0;
   if (!src) return;
   size_t j = 0;
-  for (size_t i = 0; src[i] != 0 && j + 1 < dest_sz; ) {
+  for (size_t i = 0; src[i] != 0; ) {
     const unsigned char c = (unsigned char)src[i];
-    const char* rep = nullptr;
-    size_t skip = 1;
-    if (c == 0xC3 && src[i + 1] != 0) {
-      const unsigned char d = (unsigned char)src[i + 1];
-      if (d == 0xA4) rep = "ae";
-      else if (d == 0xB6) rep = "oe";
-      else if (d == 0xBC) rep = "ue";
-      else if (d == 0x84) rep = "Ae";
-      else if (d == 0x96) rep = "Oe";
-      else if (d == 0x9C) rep = "Ue";
-      else if (d == 0x9F) rep = "ss";
-      if (rep) skip = 2;
-    } else if (c == 0xE4) rep = "ae";
-    else if (c == 0xF6) rep = "oe";
-    else if (c == 0xFC) rep = "ue";
-    else if (c == 0xC4) rep = "Ae";
-    else if (c == 0xD6) rep = "Oe";
-    else if (c == 0xDC) rep = "Ue";
-    else if (c == 0xDF) rep = "ss";
-
-    if (rep) {
-      if (j + 2 >= dest_sz) break;
-      dest[j++] = rep[0];
-      dest[j++] = rep[1];
-      i += skip;
+    uint32_t cp = 0;
+    size_t n = 1;
+    bool ok = true;
+    if (c < 0x80) {
+      cp = c;
+    } else if ((c & 0xE0) == 0xC0 && src[i + 1] != 0 && ((unsigned char)src[i + 1] & 0xC0) == 0x80) {
+      cp = ((uint32_t)(c & 0x1F) << 6) | ((unsigned char)src[i + 1] & 0x3F);
+      n = 2;
+      if (cp < 0x80) ok = false;
+    } else if ((c & 0xF0) == 0xE0 && src[i + 1] && src[i + 2]
+               && ((unsigned char)src[i + 1] & 0xC0) == 0x80
+               && ((unsigned char)src[i + 2] & 0xC0) == 0x80) {
+      cp = ((uint32_t)(c & 0x0F) << 12) | (((unsigned char)src[i + 1] & 0x3F) << 6)
+           | ((unsigned char)src[i + 2] & 0x3F);
+      n = 3;
+    } else if ((c & 0xF8) == 0xF0 && src[i + 1] && src[i + 2] && src[i + 3]
+               && ((unsigned char)src[i + 1] & 0xC0) == 0x80
+               && ((unsigned char)src[i + 2] & 0xC0) == 0x80
+               && ((unsigned char)src[i + 3] & 0xC0) == 0x80) {
+      cp = ((uint32_t)(c & 0x07) << 18) | (((unsigned char)src[i + 1] & 0x3F) << 12)
+           | (((unsigned char)src[i + 2] & 0x3F) << 6) | ((unsigned char)src[i + 3] & 0x3F);
+      n = 4;
+    } else if (c >= 0xA1) {
+      // Lone Latin-1 byte: emit UTF-8 so the font lookup can draw it.
+      char u[2] = { (char)(0xC0 | (c >> 6)), (char)(0x80 | (c & 0x3F)) };
+      if (!tapGlyphDrawable(c) || !tapAppend(dest, dest_sz, j, u, 2)) {
+        if (!tapAppend(dest, dest_sz, j, "?", 1)) break;
+      }
+      i++;
+      continue;
     } else {
-      dest[j++] = src[i++];
+      ok = false;
     }
+
+    if (ok && cp <= 0xFF && tapGlyphDrawable((uint8_t)cp)) {
+      if (!tapAppend(dest, dest_sz, j, src + i, n)) break;
+    } else if (c == '\n' || c == '\r' || c == '\t') {
+      if (!tapAppend(dest, dest_sz, j, src + i, 1)) break;
+    } else {
+      if (!tapAppend(dest, dest_sz, j, "?", 1)) break;
+    }
+    i += ok ? n : 1;
   }
   dest[j] = 0;
 }
@@ -300,9 +331,9 @@ static void tapFoldUmlauts(char* dest, size_t dest_sz, const char* src) {
 
 void ST7789Display::print(const char* str) {
 #ifdef RAK_WISMESHTAP
-  char folded[192];
-  tapFoldUmlauts(folded, sizeof(folded), str);
-  display.drawString(_x, _y, folded);
+  char prepared[192];
+  tapPrepareUtf8(prepared, sizeof(prepared), str);
+  display.drawString(_x, _y, prepared);
 #else
   display.drawString(_x, _y, str);
 #endif
@@ -310,9 +341,9 @@ void ST7789Display::print(const char* str) {
 
 void ST7789Display::printWordWrap(const char* str, int max_width) {
 #ifdef RAK_WISMESHTAP
-  char folded[192];
-  tapFoldUmlauts(folded, sizeof(folded), str);
-  display.drawStringMaxWidth(_x, _y, mapW(max_width), folded);
+  char prepared[192];
+  tapPrepareUtf8(prepared, sizeof(prepared), str);
+  display.drawStringMaxWidth(_x, _y, mapW(max_width), prepared);
 #else
   display.drawStringMaxWidth(_x, _y, mapW(max_width), str);
 #endif
@@ -514,20 +545,22 @@ void ST7789Display::drawXbm(int x, int y, const uint8_t* bits, int w, int h) {
 
 uint16_t ST7789Display::getTextWidth(const char* str) {
 #ifdef RAK_WISMESHTAP
-  char folded[192];
-  tapFoldUmlauts(folded, sizeof(folded), str);
-  str = folded;
-#endif
+  char prepared[192];
+  tapPrepareUtf8(prepared, sizeof(prepared), str);
+  const float sx = scaleX();
+  const uint16_t px = display.getStringWidth(prepared, (uint16_t)strlen(prepared), true);
+  if (sx <= 0.f) return px;
+  return (uint16_t)(px / sx);
+#else
   const float sx = scaleX();
   if (sx <= 0.f) return display.getStringWidth(str);
   return (uint16_t)(display.getStringWidth(str) / sx);
+#endif
 }
 
 void ST7789Display::translateUTF8ToBlocks(char* dest, const char* src, size_t dest_size) {
 #ifdef RAK_WISMESHTAP
-  char folded[192];
-  tapFoldUmlauts(folded, sizeof(folded), src);
-  DisplayDriver::translateUTF8ToBlocks(dest, folded, dest_size);
+  tapPrepareUtf8(dest, dest_size, src);
 #else
   DisplayDriver::translateUTF8ToBlocks(dest, src, dest_size);
 #endif
