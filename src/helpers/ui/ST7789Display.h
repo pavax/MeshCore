@@ -9,16 +9,20 @@
 class ST7789Display : public DisplayDriver {
   ST7789Spi display;
   bool _isOn;
+#ifdef RAK_WISMESHTAP
   bool _native = false;
+#endif
   uint16_t _color;
   int _x=0, _y=0;
 
+#ifdef RAK_WISMESHTAP
   float scaleX() const;
   float scaleY() const;
   int mapX(int x) const;
   int mapY(int y) const;
   int mapW(int w) const;
   int mapH(int h) const;
+#endif
 
   bool i2c_probe(TwoWire& wire, uint8_t addr);
 public:
@@ -35,8 +39,10 @@ public:
 #endif
   bool begin();
 
+#ifdef RAK_WISMESHTAP
   void setNativePixels(bool enabled) override;
   bool usesNativePixels() const override { return _native; }
+#endif
 
   bool isOn() override { return _isOn; }
   void turnOn() override;
@@ -50,6 +56,7 @@ public:
   void printWordWrap(const char* str, int max_width) override;
   void fillRect(int x, int y, int w, int h) override;
   void drawRect(int x, int y, int w, int h) override;
+#ifdef RAK_WISMESHTAP
   void drawRoundRect(int x, int y, int w, int h, int radius) override;
   void drawCircle(int x, int y, int radius) override;
   void fillCircle(int x, int y, int radius) override;
@@ -57,9 +64,12 @@ public:
   void drawLine(int x0, int y0, int x1, int y1) override;
   void fillTriangle(int x0, int y0, int x1, int y1, int x2, int y2) override;
   void drawCompassRose(int cx, int cy, int radius, bool valid, float headingDeg) override;
+#endif
   void drawXbm(int x, int y, const uint8_t* bits, int w, int h) override;
   uint16_t getTextWidth(const char* str) override;
+#ifdef RAK_WISMESHTAP
   void translateUTF8ToBlocks(char* dest, const char* src, size_t dest_size) override;
+#endif
   void endFrame() override;
 #ifdef RAK_WISMESHTAP
 private:

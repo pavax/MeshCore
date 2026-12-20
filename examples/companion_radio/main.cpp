@@ -152,8 +152,8 @@ void setup() {
   #ifdef ST7789
     disp->setTextSize(2);
   #endif
-    disp->drawTextCentered(disp->width() / 2, 22, "Loading...");
 #ifdef RAK_WISMESHTAP
+    disp->drawTextCentered(disp->width() / 2, 22, "Loading...");
     // Show which build is flashing so TAP testers can confirm the zip.
     {
       char line[40];
@@ -164,6 +164,8 @@ void setup() {
       snprintf(line, sizeof(line), "%s %s", __DATE__, __TIME__);
       disp->drawTextCentered(disp->width() / 2, 52, line);
     }
+#else
+    disp->drawTextCentered(disp->width() / 2, 28, "Loading...");
 #endif
     disp->endFrame();
   }
@@ -202,28 +204,20 @@ void setup() {
 #endif
 
 #ifdef BLE_PIN_CODE // 123456 by default
-  // BLE_FORCE_STATIC_PIN: always use BLE_PIN_CODE (ignore saved prefs / random-with-display).
-  // Used by WisMesh TAP Phase 1 so pairing matches stock companion PIN 123456 even with TFT.
-#if defined(BLE_FORCE_STATIC_PIN)
-  the_mesh.setBLEPin(BLE_PIN_CODE);
-#elif defined(DISPLAY_CLASS)
   if (the_mesh.getNodePrefs()->ble_pin == 0) {
+#ifdef DISPLAY_CLASS
     if (disp != NULL && BLE_PIN_CODE == 123456) {
       StdRNG rng;
       the_mesh.setBLEPin(rng.nextInt(100000, 999999)); // random pin each session
     } else {
       the_mesh.setBLEPin(BLE_PIN_CODE); // otherwise static pin
     }
-  } else {
-    the_mesh.setBLEPin(the_mesh.getNodePrefs()->ble_pin);
-  }
 #else
-  if (the_mesh.getNodePrefs()->ble_pin == 0) {
     the_mesh.setBLEPin(BLE_PIN_CODE); // otherwise static pin
+#endif
   } else {
     the_mesh.setBLEPin(the_mesh.getNodePrefs()->ble_pin);
   }
-#endif
 #else
   the_mesh.setBLEPin(0);
 #endif

@@ -31,7 +31,7 @@ Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firm
 
 ## Scope
 
-**Phase 1 (kept):** companion-new on ST7789, random BLE PIN on display (shown on home), CET tz+1, full-panel scale, modest battery chrome, button nav, TFT stay-lit.
+**Phase 1 (kept):** companion-touch on ST7789, random BLE PIN on display (shown on home), CET tz+1, full-panel scale, modest battery chrome, button nav, TFT stay-lit.
 
 **Phase 2:** FT6336U touch + lightweight virtual keyboard (node-name edit). Tap left/right to change home pages, center to activate, title bar to edit name. GPS page shows clear ON/OFF + enable hint. No LVGL.
 

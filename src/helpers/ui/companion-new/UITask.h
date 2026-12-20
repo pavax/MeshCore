@@ -22,9 +22,6 @@
 
 #include <helpers/ui/AbstractUITask.h>
 #include <helpers/CompanionNodePrefs.h>
-#if defined(UI_HAS_TOUCH) && UI_HAS_TOUCH
-  #include "ChatStore.h"
-#endif
 
 #ifdef UI_NO_DISCOVER_SCREEN
   #error "UI_NO_DISCOVER_SCREEN is obsolete - use -D UI_DISCOVER_SCREEN=0 instead"
@@ -32,24 +29,6 @@
 
 #ifndef UI_DISCOVER_SCREEN
   #define UI_DISCOVER_SCREEN  1
-#endif
-
-// Title strip + page-dot row (logical 128×64). TAP tightens the empty lower
-// half of the old 12-row bar so dots sit closer under name/icons.
-#ifdef RAK_WISMESHTAP
-  #ifndef UI_TITLE_H
-    #define UI_TITLE_H  9
-  #endif
-  #ifndef UI_DOTS_Y
-    #define UI_DOTS_Y   10
-  #endif
-#else
-  #ifndef UI_TITLE_H
-    #define UI_TITLE_H  12
-  #endif
-  #ifndef UI_DOTS_Y
-    #define UI_DOTS_Y   14
-  #endif
 #endif
 
 #if UI_DISCOVER_SCREEN
@@ -104,13 +83,6 @@ class UITask : public AbstractUITask {
   UIScreen* splash;
   UIScreen* home;
   UIScreen* msg_preview;
-  UIScreen* name_edit;
-#if defined(UI_HAS_TOUCH) && UI_HAS_TOUCH
-  UIScreen* chats_list;
-  UIScreen* chat_thread;
-  UIScreen* chat_compose;
-  ChatStore _chat;
-#endif
   UIScreen* curr;
 
   void userLedHandler();
@@ -133,27 +105,11 @@ public:
     next_batt_chck = _next_refresh = 0;
     ui_started_at = 0;
     curr = NULL;
-    name_edit = NULL;
-#if defined(UI_HAS_TOUCH) && UI_HAS_TOUCH
-    chats_list = NULL;
-    chat_thread = NULL;
-    chat_compose = NULL;
-#endif
   }
   void begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* node_prefs, MultiSerialInterface* serial,
              BaseChatMesh* mesh, uint32_t ble_pin, const char* ver, const char* build_date);
 
   void gotoHomeScreen() { setCurrScreen(home); }
-  void openNameEditor();
-#if defined(UI_HAS_TOUCH) && UI_HAS_TOUCH
-  void openChatsList();
-  void openChatThread(uint8_t kind, const uint8_t* pubkey8, uint8_t channel_idx, const char* name);
-  void openChatCompose();
-  void openChatThreadFromCompose();
-  bool sendChatText(const char* text);
-  ChatStore& chatStore() { return _chat; }
-#endif
-  NodePrefs* getNodePrefs() const { return _node_prefs; }
   void showAlert(const char* text, int duration_millis);
   int  getMsgCount() const { return _msgcount; }
   bool hasDisplay() const { return _display != NULL; }
