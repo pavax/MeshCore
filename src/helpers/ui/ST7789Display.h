@@ -9,8 +9,16 @@
 class ST7789Display : public DisplayDriver {
   ST7789Spi display;
   bool _isOn;
+  bool _native = false;
   uint16_t _color;
   int _x=0, _y=0;
+
+  float scaleX() const;
+  float scaleY() const;
+  int mapX(int x) const;
+  int mapY(int y) const;
+  int mapW(int w) const;
+  int mapH(int h) const;
 
   bool i2c_probe(TwoWire& wire, uint8_t addr);
 public:
@@ -27,6 +35,9 @@ public:
 #endif
   bool begin();
 
+  void setNativePixels(bool enabled) override;
+  bool usesNativePixels() const override { return _native; }
+
   bool isOn() override { return _isOn; }
   void turnOn() override;
   void turnOff() override;
@@ -39,6 +50,7 @@ public:
   void printWordWrap(const char* str, int max_width) override;
   void fillRect(int x, int y, int w, int h) override;
   void drawRect(int x, int y, int w, int h) override;
+  void drawRoundRect(int x, int y, int w, int h, int radius) override;
   void drawCircle(int x, int y, int radius) override;
   void fillCircle(int x, int y, int radius) override;
   void fillRgbDirect(int x, int y, int w, int h, ColorVal c) override;
@@ -47,6 +59,7 @@ public:
   void drawCompassRose(int cx, int cy, int radius, bool valid, float headingDeg) override;
   void drawXbm(int x, int y, const uint8_t* bits, int w, int h) override;
   uint16_t getTextWidth(const char* str) override;
+  void translateUTF8ToBlocks(char* dest, const char* src, size_t dest_size) override;
   void endFrame() override;
 #ifdef RAK_WISMESHTAP
 private:

@@ -704,13 +704,13 @@ public:
     } else
 #endif
     {
-      char filtered_name[sizeof(_node_prefs->node_name)];
+      char filtered_name[sizeof(_node_prefs->node_name) * 2];
       display.translateUTF8ToBlocks(filtered_name, _node_prefs->node_name, sizeof(filtered_name));
       display.drawTextEllipsized(0, 2, max_left, filtered_name);
     }
 #else
     // node name
-    char filtered_name[sizeof(_node_prefs->node_name)];
+    char filtered_name[sizeof(_node_prefs->node_name) * 2];
     display.translateUTF8ToBlocks(filtered_name, _node_prefs->node_name, sizeof(filtered_name));
     display.setCursor(0, 2);
     display.print(filtered_name);
@@ -917,7 +917,7 @@ public:
         int timestamp_width = display.getTextWidth(tmp);
         int max_name_width = display.width() - timestamp_width - 1 - scroll_gutter;
 
-        char filtered_recent_name[sizeof(a->name)];
+        char filtered_recent_name[sizeof(a->name) * 2];
         display.translateUTF8ToBlocks(filtered_recent_name, a->name, sizeof(filtered_recent_name));
         display.drawTextEllipsized(0, y, max_name_width, filtered_recent_name);
         display.setCursor(display.width() - timestamp_width - 1 - scroll_gutter, y);
@@ -1237,7 +1237,7 @@ public:
         } else {
           strncpy(name, a->name, 32);
         }
-        char filtered_name[sizeof(name)];
+        char filtered_name[sizeof(name) * 2];
         char snr_s[12];
         if (strlen(name) <= 8) { // display snr_o
           sprintf(snr_s, "%02.1f>%02.1f", a->snr_out, a->snr_in);
@@ -1643,13 +1643,13 @@ public:
 
     display.setCursor(0, 14);
     display.setColor(UIColor::secondary_txt);
-    char filtered_origin[sizeof(p->origin)];
+    char filtered_origin[sizeof(p->origin) * 2];
     display.translateUTF8ToBlocks(filtered_origin, p->origin, sizeof(filtered_origin));
     display.print(filtered_origin);
 
     display.setCursor(0, 25);
     display.setColor(UIColor::primary_txt);
-    char filtered_msg[sizeof(p->msg)];
+    char filtered_msg[sizeof(p->msg) * 2];
     display.translateUTF8ToBlocks(filtered_msg, p->msg, sizeof(filtered_msg));
     display.printWordWrap(filtered_msg, display.width());
 
@@ -2085,7 +2085,15 @@ void UITask::loop() {
   }
   #else
   if (ev == BUTTON_EVENT_CLICK) {
-    c = checkDisplayOn(KEY_NEXT);
+#if defined(RAK_WISMESHTAP) && defined(UI_HAS_TOUCH) && UI_HAS_TOUCH
+    // Chats list: one press opens the highlighted chat. Elsewhere it stays next page.
+    if (curr == chats_list) {
+      c = checkDisplayOn(KEY_ENTER);
+    } else
+#endif
+    {
+      c = checkDisplayOn(KEY_NEXT);
+    }
   } else if (ev == BUTTON_EVENT_LONG_PRESS) {
 #ifdef RAK_WISMESHTAP
     // First 8 s: keep CLI/rescue. Later: long-press hibernates from any page.
@@ -2100,7 +2108,15 @@ void UITask::loop() {
     c = handleLongPress(KEY_ENTER);
 #endif
   } else if (ev == BUTTON_EVENT_DOUBLE_CLICK) {
-    c = handleDoubleClick(KEY_PREV);
+#if defined(RAK_WISMESHTAP) && defined(UI_HAS_TOUCH) && UI_HAS_TOUCH
+    // Chats list: double press moves the highlight to the next chat.
+    if (curr == chats_list) {
+      c = handleDoubleClick(KEY_NEXT);
+    } else
+#endif
+    {
+      c = handleDoubleClick(KEY_PREV);
+    }
   } else if (ev == BUTTON_EVENT_TRIPLE_CLICK) {
     c = handleTripleClick(KEY_SELECT);
   }
@@ -2135,7 +2151,16 @@ void UITask::loop() {
   // Always poll (retryIfNeeded inside). Do not gate on isReady — begin can race the rail.
   if (c == 0 && _display != NULL) {
     int16_t lx, ly;
-    if (tap_touch.pollLogical(lx, ly)) {
+#ifdef RAK_WISMESHTAP
+    // Chat list/thread/keyboard (and name edit) use native 320×240 pixels.
+    const bool native_ui = (curr == chats_list || curr == chat_thread ||
+                            curr == chat_compose || curr == name_edit);
+    const bool tapped = native_ui ? tap_touch.pollPhysical(lx, ly)
+                                  : tap_touch.pollLogical(lx, ly);
+#else
+    const bool tapped = tap_touch.pollLogical(lx, ly);
+#endif
+    if (tapped) {
       if (!_display->isOn()) {
         _display->turnOn(_node_prefs->ui_max_partial);
         _next_refresh = 0;
@@ -2214,6 +2239,11 @@ void UITask::loop() {
 
   if (_display != NULL && _display->isOn()) {
     if (millis() >= _next_refresh && curr) {
+#if defined(RAK_WISMESHTAP) && defined(UI_HAS_TOUCH) && UI_HAS_TOUCH
+      const bool native_ui = (curr == chats_list || curr == chat_thread ||
+                              curr == chat_compose || curr == name_edit);
+      _display->setNativePixels(native_ui);
+#endif
       _display->startFrame();
       int delay_millis = curr->render(*_display);
       if (millis() < _alert_expiry) {  // render alert popup
@@ -2230,6 +2260,9 @@ void UITask::loop() {
         _next_refresh = millis() + delay_millis;
       }
       _display->endFrame();
+#ifdef RAK_WISMESHTAP
+      _display->setNativePixels(false);
+#endif
 #ifdef RAK_WISMESHTAP
       if (curr == home) {
         ((HomeScreen*)home)->scheduleNextChargeBreath();
@@ -2276,6 +2309,9 @@ void UITask::loop() {
     if (milliVolts > 0 && milliVolts < AUTO_SHUTDOWN_MILLIVOLTS) {
       if(!board.isExternalPowered()) {
         if (_display != NULL) {
+#ifdef RAK_WISMESHTAP
+          _display->setNativePixels(false);
+#endif
           _display->startFrame();
           _display->setTextSize(2);
           _display->setColor(UIColor::warning_txt);

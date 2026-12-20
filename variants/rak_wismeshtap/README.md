@@ -25,7 +25,7 @@ BLE PIN: stock MeshCore path with display — **random 6-digit** each session wh
 
 Clock: RTC is UTC; TFT applies `tz_offset` (default **+1** for Europe/Zurich winter CET). Summer CEST: `set tz.offset 2` (or app setting).
 
-Display: companion UI is 128×64 mapped full-bleed onto 320×240 (`SCALE` 2.5×3.75). Status XBMs are drawn with a separate isotropic scale so charge/battery chrome stays round and small; layout uses the full panel (no letterbox).
+Display: home and status pages stay on the 128×64 grid mapped full-bleed onto 320×240 (`SCALE` 2.5×3.75). Chats list, thread, and the virtual keyboard draw in native 320×240 pixels. Status XBMs are drawn with a separate isotropic scale so charge/battery chrome stays round and small; layout uses the full panel (no letterbox).
 
 Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firmware** → select the OTA **`.zip`** (not UF2).
 
@@ -35,7 +35,7 @@ Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firm
 
 **Phase 2:** FT6336U touch + lightweight virtual keyboard (node-name edit). Tap left/right to change home pages, center to activate, title bar to edit name. GPS page shows clear ON/OFF + enable hint. No LVGL.
 
-**Phase 3:** On-device chats MVP — CHATS home page + list/thread/compose. Reuses Phase 2 keyboard. RAM-light ring (`UI_CHAT_HISTORY=12`, list 8). Not full Meshtastic parity (no persistent DB, no channel join UI, 48-char compose).
+**Phase 3:** On-device chats MVP — CHATS home page + list/thread/compose. Reuses Phase 2 keyboard. RAM-light ring (`UI_CHAT_HISTORY=12`, list 8). Received lines are stored up to the mesh text limit (160 bytes) and wrapped in the thread. On-device compose stays 48 characters. Not full Meshtastic parity (no persistent DB, no channel join UI).
 
 **Touch:** Single locked I2C bus; ~50 Hz poll; no INT on WB_IO6. **L/R on release** + **horizontal swipe** page nav (also leave Hibernate); **center/activate on release** (hold ≥5 ms); **vertical drag** scrolls lists (Chats, thread, Recent, Discover, unread preview) and never changes pages. **Hibernate (Ruhemodus):** L/R exits; only Aktion double-confirm hibernates. Enters nRF52 SYSTEMOFF with **housing power button** (`PIN_USER_BTN` / pin 9) armed as GPIO wake — press to start again (Meshtastic-like). Soft UI `turnOff` kills **backlight** (dark) but keeps 3V3_S for touch-wake / GPS rail safety; hibernate hard-kills 3V3_S + backlight + LoRa rail. Loading/splash show `FIRMWARE_VERSION` + `__DATE__ __TIME__`. Title bar: **thin globe (GPS) + BT rune** + battery (soft green charge breath while docked). Boot: no Touch-OK alert (failure still shows `Touch not found`).
 
@@ -55,10 +55,14 @@ Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firm
 | Center release (≥5 ms) | Activate (toggle GPS/BT, advert, …) |
 | Aktion button | One-line control, flush to bottom edge |
 | Home MSG center / CHATS page | Open chats list |
-| Chats row tap | Open thread (L/R scroll) |
-| Thread center / “write” | Compose + send via keyboard |
+| Chats row tap | Open only the highlighted chat; a tap on another row does nothing |
+| Chats Zurück | Return home |
+| Button single press on Chats list | Open the highlighted chat |
+| Button double press on Chats list | Move highlight to the next chat |
+| Thread Zurück | Return to the chats list |
+| Thread Schreiben | Compose + send via keyboard |
 | Tap title bar (longer hold) | Open name keyboard (OK saves, X cancels) |
-| Physical button short press | Next home page (does not shut down) |
+| Physical button short press | Next home page, or open the highlighted chat while the Chats list is open (does not shut down) |
 | Physical button hold 5 s | Hibernate / SYSTEMOFF from any page (power button wakes) |
 
 ## Untested on hardware

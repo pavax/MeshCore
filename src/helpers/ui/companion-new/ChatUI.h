@@ -29,10 +29,12 @@ class ChatThreadScreen : public UIScreen {
   uint8_t _pubkey[8];
   char _name[UI_CHAT_NAME_LEN];
   int _scroll; // offset into newest-first thread
+  int _line_scroll; // pixels into a bubble taller than the thread area
+  int _line_scroll_max;
 
 public:
   explicit ChatThreadScreen(UITask* task)
-      : _task(task), _kind(CHAT_KIND_DM), _channel_idx(0), _scroll(0) {
+      : _task(task), _kind(CHAT_KIND_DM), _channel_idx(0), _scroll(0), _line_scroll(0), _line_scroll_max(0) {
     memset(_pubkey, 0, sizeof(_pubkey));
     _name[0] = 0;
   }
