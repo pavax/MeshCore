@@ -2100,7 +2100,15 @@ void UITask::loop() {
     c = handleLongPress(KEY_ENTER);
 #endif
   } else if (ev == BUTTON_EVENT_DOUBLE_CLICK) {
-    c = handleDoubleClick(KEY_PREV);
+#if defined(RAK_WISMESHTAP) && defined(UI_HAS_TOUCH) && UI_HAS_TOUCH
+    // Chats list: double press opens the highlighted chat. Elsewhere it stays previous.
+    if (curr == chats_list) {
+      c = handleDoubleClick(KEY_ENTER);
+    } else
+#endif
+    {
+      c = handleDoubleClick(KEY_PREV);
+    }
   } else if (ev == BUTTON_EVENT_TRIPLE_CLICK) {
     c = handleTripleClick(KEY_SELECT);
   }

@@ -55,12 +55,14 @@ Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firm
 | Center release (≥5 ms) | Activate (toggle GPS/BT, advert, …) |
 | Aktion button | One-line control, flush to bottom edge |
 | Home MSG center / CHATS page | Open chats list |
-| Chats row tap / Öffnen | Open thread (L/R or vertical drag scrolls) |
+| Chats row tap | Open that chat |
 | Chats Zurück | Return home |
+| Button single press on Chats list | Move highlight to the next chat |
+| Button double press on Chats list | Open the highlighted chat |
 | Thread Zurück | Return to the chats list |
 | Thread Schreiben | Compose + send via keyboard |
 | Tap title bar (longer hold) | Open name keyboard (OK saves, X cancels) |
-| Physical button short press | Next home page (does not shut down) |
+| Physical button short press | Next home page, or next chat while the Chats list is open (does not shut down) |
 | Physical button hold 5 s | Hibernate / SYSTEMOFF from any page (power button wakes) |
 
 ## Untested on hardware

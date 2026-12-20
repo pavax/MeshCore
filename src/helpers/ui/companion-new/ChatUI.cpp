@@ -154,6 +154,16 @@ static void drawChatBtn(DisplayDriver& display, const ChatBtn& b, const char* la
   display.print(label);
 }
 
+static void drawChatBackButton(DisplayDriver& display) {
+  ChatBtn back_btn, unused;
+  chatBottomButtons(display.width(), display.height(), back_btn, unused);
+  back_btn.x = 8;
+  back_btn.w = display.width() - 16;
+  char back_lbl[16];
+  display.translateUTF8ToBlocks(back_lbl, "Zurück", sizeof(back_lbl));
+  drawChatBtn(display, back_btn, back_lbl);
+}
+
 static void drawChatBottomButtons(DisplayDriver& display, const char* action_label) {
   ChatBtn back_btn, action_btn;
   chatBottomButtons(display.width(), display.height(), back_btn, action_btn);
@@ -218,7 +228,7 @@ int ChatsListScreen::render(DisplayDriver& display) {
   display.print(tmp);
 
 #ifdef RAK_WISMESHTAP
-  drawChatBottomButtons(display, "Öffnen");
+  drawChatBackButton(display);
 #endif
 
   if (n == 0) {
@@ -244,9 +254,10 @@ int ChatsListScreen::render(DisplayDriver& display) {
     int y = list_y0 + row * row_h;
     bool selected = (i == _sel);
     if (selected) {
-      display.setColor(UIColor::title_bkg);
-      display.fillRect(0, y - 1, display.width() - scroll_gutter, row_h);
-      display.setColor(UIColor::title_txt);
+      // White bar with black text so the highlighted chat is obvious on the black panel.
+      display.setColor(UIColor::primary_txt);
+      display.fillRect(0, y, display.width() - scroll_gutter, row_h);
+      display.setColor(UIColor::window_bkg);
     } else {
       display.setColor(UIColor::primary_txt);
     }
@@ -309,14 +320,13 @@ bool ChatsListScreen::handleInput(char c) {
 
 bool ChatsListScreen::handleTap(int16_t lx, int16_t ly) {
 #ifdef RAK_WISMESHTAP
-  ChatBtn back_btn, open_btn;
-  chatBottomButtons(320, 240, back_btn, open_btn);
+  ChatBtn back_btn, unused;
+  chatBottomButtons(320, 240, back_btn, unused);
+  back_btn.x = 8;
+  back_btn.w = 320 - 16;
   if (chatBtnHit(back_btn, lx, ly)) {
     _task->gotoHomeScreen();
     return true;
-  }
-  if (chatBtnHit(open_btn, lx, ly)) {
-    return handleInput(KEY_ENTER);
   }
 #endif
   if (ly < CHAT_TITLE_H) {
