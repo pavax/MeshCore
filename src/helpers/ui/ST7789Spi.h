@@ -131,7 +131,7 @@ class ST7789Spi : public OLEDDisplay {
       //pinMode(_ledA, OUTPUT);
       if (_cs != (uint8_t) -1) {
         pinMode(_cs, OUTPUT);
-      }
+      }  
 #ifdef RAK_WISMESHTAP
       if (_rst != (uint8_t) -1) {
         pinMode(_rst, OUTPUT);

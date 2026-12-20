@@ -400,15 +400,6 @@ void ST7789Display::drawRoundRect(int x, int y, int w, int h, int radius) {
   display.drawCircleQuads(px + pw - radius - 1, py + ph - radius - 1, radius, 0x8);
 }
 
-void ST7789Display::drawCircle(int x, int y, int radius) {
-  // Keep circles round when SCALE_X != SCALE_Y (TAP 2.5×3.75).
-  const float sx = scaleX();
-  const float sy = scaleY();
-  const float iso = (sx < sy) ? sx : sy;
-  display.drawCircle((int16_t)mapX(x), (int16_t)mapY(y),
-                     (int16_t)(radius * iso + 0.5f));
-}
-
 void ST7789Display::fillCircle(int x, int y, int radius) {
   // Isotropic radius so page dots stay round on the TAP's non-square scale.
   const float sx = scaleX();
@@ -447,17 +438,6 @@ void ST7789Display::fillRgbDirect(int x, int y, int w, int h, ColorVal c) {
 #else
   (void)x; (void)y; (void)w; (void)h; (void)c;
 #endif
-}
-
-void ST7789Display::drawLine(int x0, int y0, int x1, int y1) {
-  display.drawLine((int16_t)mapX(x0), (int16_t)mapY(y0),
-                   (int16_t)mapX(x1), (int16_t)mapY(y1));
-}
-
-void ST7789Display::fillTriangle(int x0, int y0, int x1, int y1, int x2, int y2) {
-  display.fillTriangle((int16_t)mapX(x0), (int16_t)mapY(y0),
-                       (int16_t)mapX(x1), (int16_t)mapY(y1),
-                       (int16_t)mapX(x2), (int16_t)mapY(y2));
 }
 
 void ST7789Display::drawCompassRose(int cx, int cy, int radius, bool valid, float headingDeg) {
