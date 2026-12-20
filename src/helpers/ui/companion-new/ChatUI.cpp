@@ -119,6 +119,18 @@ static void threadSenderAndBody(UITask* task, const ChatMsg& m,
   sender[sender_sz - 1] = 0;
 }
 
+// Stored timestamp only. 0 means the message has no time, so the UI omits it.
+static bool formatMsgTime(UITask* task, uint32_t ts, char* out, size_t out_sz) {
+  if (!ts || !out || out_sz < 6) return false;
+  float tz = 0;
+  NodePrefs* prefs = task ? task->getNodePrefs() : nullptr;
+  if (prefs) tz = prefs->tz_offset;
+  uint32_t local = (uint32_t)((int64_t)ts + (int64_t)(tz * 3600.0f));
+  uint32_t mins = (local / 60UL) % (24UL * 60UL);
+  snprintf(out, out_sz, "%02u:%02u", (unsigned)(mins / 60UL), (unsigned)(mins % 60UL));
+  return true;
+}
+
 static int threadBlockHeight(DisplayDriver& display, UITask* task, const ChatMsg& m, int text_w) {
   char sender[32];
   const char* body = m.text;
@@ -126,7 +138,7 @@ static int threadBlockHeight(DisplayDriver& display, UITask* task, const ChatMsg
   char filtered[UI_CHAT_MSG_LEN * 2 + 1];
   display.translateUTF8ToBlocks(filtered, body, sizeof(filtered));
   int lines = 1 + wrappedLineCount(display, filtered, text_w);
-  return lines * CHAT_LINE_H + 6;
+  return lines * CHAT_LINE_H + 8;  // body, then gap and a divider
 }
 
 #ifdef RAK_WISMESHTAP
@@ -449,15 +461,29 @@ int ChatThreadScreen::render(DisplayDriver& display) {
     char body_f[UI_CHAT_MSG_LEN * 2 + 1];
     display.translateUTF8ToBlocks(body_f, body, sizeof(body_f));
 
+    char time_s[8];
+    const bool have_time = formatMsgTime(_task, m.timestamp, time_s, sizeof(time_s));
+    int time_w = 0;
+    if (have_time) time_w = display.getTextWidth(time_s);
+    const int name_w = draw_w - (have_time ? time_w + 8 : 0);
+
     display.setColor(UIColor::secondary_txt);
-    display.drawTextEllipsized(4, y, draw_w, sender_f);
+    display.drawTextEllipsized(4, y, name_w > 8 ? name_w : draw_w, sender_f);
+    if (have_time) {
+      display.setCursor(display.width() - 8 - time_w, y);
+      display.print(time_s);
+    }
     y += CHAT_LINE_H;
 
     display.setColor(m.outgoing ? UIColor::secondary_txt : UIColor::primary_txt);
     display.setCursor(4, y);
     display.printWordWrap(body_f, draw_w);
     int body_lines = wrappedLineCount(display, body_f, draw_w);
-    y += body_lines * CHAT_LINE_H + 6;
+    y += body_lines * CHAT_LINE_H + 3;
+
+    display.setColor(UIColor::secondary_txt);
+    display.drawLine(4, y, display.width() - 8, y);
+    y += 5;
   }
 
   int max_scroll = (n > 1) ? (n - 1) : 0;
