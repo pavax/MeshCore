@@ -560,9 +560,10 @@ int ChatThreadScreen::render(DisplayDriver& display) {
     _line_scroll_max = 0;
   }
 
+  // Start the first bubble just under the title. Short threads used to sit on
+  // the bottom edge, which left a large empty gap under the title.
   int y = list_y0;
   if (tall) y = list_y0 - _line_scroll;
-  else if (total < content_h) y = list_y0 + (content_h - total);
 
   // Older messages above, newer below. Full-width bubbles, not left/right aligned.
   for (int i = last; i >= _scroll; i--) {
