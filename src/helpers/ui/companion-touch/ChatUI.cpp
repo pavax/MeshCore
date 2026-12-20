@@ -114,7 +114,7 @@ static void threadSenderAndBody(UITask* task, const ChatMsg& m,
   }
   if (m.outgoing) {
     NodePrefs* prefs = task ? task->getNodePrefs() : nullptr;
-    const char* me = (prefs && prefs->node_name[0]) ? prefs->node_name : "Ich";
+    const char* me = (prefs && prefs->node_name[0]) ? prefs->node_name : "Me";
     strncpy(sender, me, sender_sz - 1);
     sender[sender_sz - 1] = 0;
     return;
@@ -190,7 +190,7 @@ static void drawChatBackButton(DisplayDriver& display) {
   back_btn.x = 8;
   back_btn.w = display.width() - 16;
   char back_lbl[16];
-  display.translateUTF8ToBlocks(back_lbl, "Zurück", sizeof(back_lbl));
+  display.translateUTF8ToBlocks(back_lbl, "Back", sizeof(back_lbl));
   drawChatBtn(display, back_btn, back_lbl);
 }
 
@@ -198,7 +198,7 @@ static void drawChatBottomButtons(DisplayDriver& display, const char* action_lab
   ChatBtn back_btn, action_btn;
   chatBottomButtons(display.width(), display.height(), back_btn, action_btn);
   char back_lbl[16];
-  display.translateUTF8ToBlocks(back_lbl, "Zurück", sizeof(back_lbl));
+  display.translateUTF8ToBlocks(back_lbl, "Back", sizeof(back_lbl));
   char action_lbl[16];
   display.translateUTF8ToBlocks(action_lbl, action_label, sizeof(action_lbl));
   drawChatBtn(display, back_btn, back_lbl);
@@ -495,7 +495,7 @@ int ChatThreadScreen::render(DisplayDriver& display) {
   display.drawTextEllipsized(4, text_y, display.width() - 8, filtered);
 
 #ifdef RAK_WISMESHTAP
-  drawChatBottomButtons(display, "Schreiben");
+  drawChatBottomButtons(display, "Write");
 #endif
 
   if (n == 0) {
