@@ -430,8 +430,7 @@ int ChatThreadScreen::render(DisplayDriver& display) {
 
   if (n == 0) {
     display.setColor(UIColor::secondary_txt);
-    display.drawTextCentered(display.width() / 2, display.height() / 2 - 12, "No messages");
-    display.drawTextCentered(display.width() / 2, display.height() / 2 + 10, "Schreiben");
+    display.drawTextCentered(display.width() / 2, display.height() / 2 - 8, "No messages");
     return 800;
   }
 
