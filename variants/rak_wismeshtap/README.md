@@ -23,7 +23,7 @@ Artifacts (after a successful build):
 
 BLE PIN: stock MeshCore path with display — **random 6-digit** each session when prefs have no saved pin (fallback define `BLE_PIN_CODE=123456` only when not randomizing). Home screen shows `Pin:######` until paired.
 
-Clock: RTC is UTC; TFT applies `tz_offset` (default **+1** for Europe/Zurich winter CET). Summer CEST: `set tz.offset 2` (or app setting).
+Clock: RTC is UTC; TFT applies the saved `tz_offset`. A fresh device starts at `TZ_OFFSET_HOURS` (1). A saved offset of 0 stays UTC. Change it with `set tz.offset` or the app setting.
 
 Display: home and status pages stay on the 128×64 grid mapped full-bleed onto 320×240 (`SCALE` 2.5×3.75). Chats list, thread, and the virtual keyboard draw in native 320×240 pixels. Status XBMs are drawn with a separate isotropic scale so charge/battery chrome stays round and small; layout uses the full panel (no letterbox).
 
@@ -31,7 +31,7 @@ Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firm
 
 ## Scope
 
-**Phase 1 (kept):** companion-touch on ST7789, random BLE PIN on display (shown on home), CET tz+1, full-panel scale, modest battery chrome, button nav, TFT stay-lit.
+**Phase 1 (kept):** companion-touch on ST7789, random BLE PIN on display (shown on home), saved timezone, full-panel scale, modest battery chrome, button nav, TFT stay-lit.
 
 **Phase 2:** FT6336U touch + lightweight virtual keyboard (node-name edit). Tap left/right to change home pages, center to activate, title bar to edit name. GPS page shows clear ON/OFF + enable hint. No LVGL.
 
