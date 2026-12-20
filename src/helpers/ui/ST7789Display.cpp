@@ -256,12 +256,66 @@ void ST7789Display::setCursor(int x, int y) {
   _y = mapY(y);
 }
 
+#ifdef RAK_WISMESHTAP
+// Draw-only fold. Stored and radio text stay unchanged.
+static void tapFoldUmlauts(char* dest, size_t dest_sz, const char* src) {
+  if (!dest || dest_sz == 0) return;
+  dest[0] = 0;
+  if (!src) return;
+  size_t j = 0;
+  for (size_t i = 0; src[i] != 0 && j + 1 < dest_sz; ) {
+    const unsigned char c = (unsigned char)src[i];
+    const char* rep = nullptr;
+    size_t skip = 1;
+    if (c == 0xC3 && src[i + 1] != 0) {
+      const unsigned char d = (unsigned char)src[i + 1];
+      if (d == 0xA4) rep = "ae";
+      else if (d == 0xB6) rep = "oe";
+      else if (d == 0xBC) rep = "ue";
+      else if (d == 0x84) rep = "Ae";
+      else if (d == 0x96) rep = "Oe";
+      else if (d == 0x9C) rep = "Ue";
+      else if (d == 0x9F) rep = "ss";
+      if (rep) skip = 2;
+    } else if (c == 0xE4) rep = "ae";
+    else if (c == 0xF6) rep = "oe";
+    else if (c == 0xFC) rep = "ue";
+    else if (c == 0xC4) rep = "Ae";
+    else if (c == 0xD6) rep = "Oe";
+    else if (c == 0xDC) rep = "Ue";
+    else if (c == 0xDF) rep = "ss";
+
+    if (rep) {
+      if (j + 2 >= dest_sz) break;
+      dest[j++] = rep[0];
+      dest[j++] = rep[1];
+      i += skip;
+    } else {
+      dest[j++] = src[i++];
+    }
+  }
+  dest[j] = 0;
+}
+#endif
+
 void ST7789Display::print(const char* str) {
+#ifdef RAK_WISMESHTAP
+  char folded[192];
+  tapFoldUmlauts(folded, sizeof(folded), str);
+  display.drawString(_x, _y, folded);
+#else
   display.drawString(_x, _y, str);
+#endif
 }
 
 void ST7789Display::printWordWrap(const char* str, int max_width) {
+#ifdef RAK_WISMESHTAP
+  char folded[192];
+  tapFoldUmlauts(folded, sizeof(folded), str);
+  display.drawStringMaxWidth(_x, _y, mapW(max_width), folded);
+#else
   display.drawStringMaxWidth(_x, _y, mapW(max_width), str);
+#endif
 }
 
 void ST7789Display::fillRect(int x, int y, int w, int h) {
@@ -459,9 +513,24 @@ void ST7789Display::drawXbm(int x, int y, const uint8_t* bits, int w, int h) {
 }
 
 uint16_t ST7789Display::getTextWidth(const char* str) {
+#ifdef RAK_WISMESHTAP
+  char folded[192];
+  tapFoldUmlauts(folded, sizeof(folded), str);
+  str = folded;
+#endif
   const float sx = scaleX();
   if (sx <= 0.f) return display.getStringWidth(str);
   return (uint16_t)(display.getStringWidth(str) / sx);
+}
+
+void ST7789Display::translateUTF8ToBlocks(char* dest, const char* src, size_t dest_size) {
+#ifdef RAK_WISMESHTAP
+  char folded[192];
+  tapFoldUmlauts(folded, sizeof(folded), src);
+  DisplayDriver::translateUTF8ToBlocks(dest, folded, dest_size);
+#else
+  DisplayDriver::translateUTF8ToBlocks(dest, src, dest_size);
+#endif
 }
 
 void ST7789Display::endFrame() {

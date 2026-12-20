@@ -102,7 +102,7 @@ void VirtualKeyboard::draw(DisplayDriver& display) {
   if (_header[0]) display.print(_header);
   const int text_y = native ? 26 : 8;
   display.setCursor(native ? 4 : 0, text_y);
-  char shown[MAX_LEN + 1];
+  char shown[MAX_LEN * 2 + 1];
   display.translateUTF8ToBlocks(shown, _buf, sizeof(shown));
   display.drawTextEllipsized(native ? 4 : 0, text_y, display.width() - (native ? 10 : 2), shown);
   int tw = display.getTextWidth(shown);

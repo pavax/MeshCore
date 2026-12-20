@@ -52,9 +52,9 @@ static int wrappedLineCount(DisplayDriver& display, const char* text, int max_w)
     }
     const char* word = p;
     while (*p && *p != ' ' && *p != '\n') p++;
-    char piece[UI_CHAT_MSG_LEN + 1];
+    char piece[UI_CHAT_MSG_LEN * 2 + 1];
     int len = (int)(p - word);
-    if (len > UI_CHAT_MSG_LEN) len = UI_CHAT_MSG_LEN;
+    if (len > UI_CHAT_MSG_LEN * 2) len = UI_CHAT_MSG_LEN * 2;
     memcpy(piece, word, len);
     piece[len] = 0;
     int ww = display.getTextWidth(piece);
@@ -116,7 +116,7 @@ static int threadBlockHeight(DisplayDriver& display, UITask* task, const ChatMsg
   char sender[32];
   const char* body = m.text;
   threadSenderAndBody(task, m, sender, sizeof(sender), body);
-  char filtered[UI_CHAT_MSG_LEN + 1];
+  char filtered[UI_CHAT_MSG_LEN * 2 + 1];
   display.translateUTF8ToBlocks(filtered, body, sizeof(filtered));
   int lines = 1 + wrappedLineCount(display, filtered, text_w);
   return lines * CHAT_LINE_H + 6;
@@ -258,7 +258,7 @@ int ChatsListScreen::render(DisplayDriver& display) {
     } else {
       snprintf(label, sizeof(label), "%s%s", tag, e->name);
     }
-    char filtered[40];
+    char filtered[80];
     display.translateUTF8ToBlocks(filtered, label, sizeof(filtered));
 #ifdef RAK_WISMESHTAP
     display.setTextSize(2);
@@ -379,7 +379,7 @@ int ChatThreadScreen::render(DisplayDriver& display) {
   display.setTextSize(1);
   char title[36];
   snprintf(title, sizeof(title), "%s%s", (_kind == CHAT_KIND_CHANNEL) ? "#" : "", _name);
-  char filtered[36];
+  char filtered[72];
   display.translateUTF8ToBlocks(filtered, title, sizeof(filtered));
   display.drawTextEllipsized(4, text_y, display.width() - 8, filtered);
 
@@ -427,9 +427,9 @@ int ChatThreadScreen::render(DisplayDriver& display) {
     char sender[32];
     const char* body = m.text;
     threadSenderAndBody(_task, m, sender, sizeof(sender), body);
-    char sender_f[32];
+    char sender_f[64];
     display.translateUTF8ToBlocks(sender_f, sender, sizeof(sender_f));
-    char body_f[UI_CHAT_MSG_LEN + 1];
+    char body_f[UI_CHAT_MSG_LEN * 2 + 1];
     display.translateUTF8ToBlocks(body_f, body, sizeof(body_f));
 
     display.setColor(UIColor::secondary_txt);

@@ -704,13 +704,13 @@ public:
     } else
 #endif
     {
-      char filtered_name[sizeof(_node_prefs->node_name)];
+      char filtered_name[sizeof(_node_prefs->node_name) * 2];
       display.translateUTF8ToBlocks(filtered_name, _node_prefs->node_name, sizeof(filtered_name));
       display.drawTextEllipsized(0, 2, max_left, filtered_name);
     }
 #else
     // node name
-    char filtered_name[sizeof(_node_prefs->node_name)];
+    char filtered_name[sizeof(_node_prefs->node_name) * 2];
     display.translateUTF8ToBlocks(filtered_name, _node_prefs->node_name, sizeof(filtered_name));
     display.setCursor(0, 2);
     display.print(filtered_name);
@@ -917,7 +917,7 @@ public:
         int timestamp_width = display.getTextWidth(tmp);
         int max_name_width = display.width() - timestamp_width - 1 - scroll_gutter;
 
-        char filtered_recent_name[sizeof(a->name)];
+        char filtered_recent_name[sizeof(a->name) * 2];
         display.translateUTF8ToBlocks(filtered_recent_name, a->name, sizeof(filtered_recent_name));
         display.drawTextEllipsized(0, y, max_name_width, filtered_recent_name);
         display.setCursor(display.width() - timestamp_width - 1 - scroll_gutter, y);
@@ -1237,7 +1237,7 @@ public:
         } else {
           strncpy(name, a->name, 32);
         }
-        char filtered_name[sizeof(name)];
+        char filtered_name[sizeof(name) * 2];
         char snr_s[12];
         if (strlen(name) <= 8) { // display snr_o
           sprintf(snr_s, "%02.1f>%02.1f", a->snr_out, a->snr_in);
@@ -1643,13 +1643,13 @@ public:
 
     display.setCursor(0, 14);
     display.setColor(UIColor::secondary_txt);
-    char filtered_origin[sizeof(p->origin)];
+    char filtered_origin[sizeof(p->origin) * 2];
     display.translateUTF8ToBlocks(filtered_origin, p->origin, sizeof(filtered_origin));
     display.print(filtered_origin);
 
     display.setCursor(0, 25);
     display.setColor(UIColor::primary_txt);
-    char filtered_msg[sizeof(p->msg)];
+    char filtered_msg[sizeof(p->msg) * 2];
     display.translateUTF8ToBlocks(filtered_msg, p->msg, sizeof(filtered_msg));
     display.printWordWrap(filtered_msg, display.width());
 
