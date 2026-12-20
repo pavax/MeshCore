@@ -37,11 +37,11 @@ Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firm
 
 **Phase 3:** On-device chats MVP — CHATS home page + list/thread/compose. Reuses Phase 2 keyboard. RAM-light ring (`UI_CHAT_HISTORY=12`, list 8). Received lines are stored up to the mesh text limit (160 bytes) and wrapped in the thread. On-device compose stays 48 characters. Not full Meshtastic parity (no persistent DB, no channel join UI).
 
-**Touch:** Single locked I2C bus; ~50 Hz poll; no INT on WB_IO6. **L/R on release** + **horizontal swipe** page nav (also leave Hibernate); **center/activate on release** (hold ≥5 ms); **vertical drag** scrolls lists (Chats, thread, Recent, Discover, unread preview) and never changes pages. **Hibernate (Ruhemodus):** L/R exits; only Aktion double-confirm hibernates. Enters nRF52 SYSTEMOFF with **housing power button** (`PIN_USER_BTN` / pin 9) armed as GPIO wake — press to start again (Meshtastic-like). Soft UI `turnOff` kills **backlight** (dark) but keeps 3V3_S for touch-wake / GPS rail safety; hibernate hard-kills 3V3_S + backlight + LoRa rail. Loading/splash show `FIRMWARE_VERSION` + `__DATE__ __TIME__`. Title bar: **thin globe (GPS) + BT rune** + battery (soft green charge breath while docked). Boot: no Touch-OK alert (failure still shows `Touch not found`).
+**Touch:** Single locked I2C bus; ~50 Hz poll; no INT on WB_IO6. **L/R on release** + **horizontal swipe** page nav (also leave Hibernate); **center/activate on release** (hold ≥5 ms); **vertical drag** scrolls lists (Chats, thread, Recent, Discover, unread preview) and never changes pages. **Hibernate:** L/R exits; only the Action button double-confirm hibernates. Enters nRF52 SYSTEMOFF with **housing power button** (`PIN_USER_BTN` / pin 9) armed as GPIO wake — press to start again (Meshtastic-like). Soft UI `turnOff` kills **backlight** (dark) but keeps 3V3_S for touch-wake / GPS rail safety; hibernate hard-kills 3V3_S + backlight + LoRa rail. Loading/splash show `FIRMWARE_VERSION` + `__DATE__ __TIME__`. Title bar: **thin globe (GPS) + BT rune** + battery (soft green charge breath while docked). Boot: no Touch-OK alert (failure still shows `Touch not found`).
 
 **GPS off (critical):** RAK12500 shares **WB_IO2 / 3V3_S** with the TFT + FT6336. GPS disable is **soft-off only** (stop polling; keep rail HIGH). Never drive WB_IO2 LOW from the I2C GPS driver — that blacks out the display and can hard-lock until reset.
 
-**GPS COG compass:** GPS page shows a Meshtastic-style rose (circle + north arrow + **N**) from u-blox **headMot** / ground speed — only while moving (≥0.5 m/s, heading acc ≤25°). Not a magnetometer; stationary → ring with “No Kurs”.
+**GPS COG compass:** GPS page shows a Meshtastic-style rose (circle + north arrow + **N**) from u-blox **headMot** / ground speed — only while moving (≥0.5 m/s, heading acc ≤25°). Not a magnetometer; stationary → ring with “No Course”.
 
 **Status icons:** Bold 8×8 globe + BT rune at `DISPLAY_STATUS_ICON_SCALE=2.5`; RGB565 gray (off) / white (on) / amber (BT connected).
 
@@ -53,14 +53,14 @@ Flash custom build via https://flasher.meshcore.io → RAK4631 → **Custom Firm
 | Horizontal swipe | Prev / next page (finger-left = next) |
 | Vertical drag | Scroll lists: Chats, thread, Recent, Discover, unread |
 | Center release (≥5 ms) | Activate (toggle GPS/BT, advert, …) |
-| Aktion button | One-line control, flush to bottom edge |
+| Action button | One-line control, flush to bottom edge |
 | Home MSG center / CHATS page | Open chats list |
 | Chats row tap | Open only the highlighted chat; a tap on another row does nothing |
-| Chats Zurück | Return home |
+| Chats Back | Return home |
 | Button single press on Chats list | Open the highlighted chat |
 | Button double press on Chats list | Move highlight to the next chat |
-| Thread Zurück | Return to the chats list |
-| Thread Schreiben | Compose + send via keyboard |
+| Thread Back | Return to the chats list |
+| Thread Write | Compose + send via keyboard |
 | Tap title bar (longer hold) | Open name keyboard (OK saves, X cancels) |
 | Physical button short press | Next home page, or open the highlighted chat while the Chats list is open (does not shut down) |
 | Physical button hold 5 s | Hibernate / SYSTEMOFF from any page (power button wakes) |

@@ -35,15 +35,15 @@
 
 // Bottom bordered Aktion control labels (TAP); other boards keep Center: …
 #ifdef RAK_WISMESHTAP
-  #define HINT_ADVERT    "Senden"
-  #define HINT_OPEN      "Öffnen"
-  #define HINT_DISCOVER  "Suchen"
-  #define HINT_HIBERNATE "Ruhemodus"
-  #define HINT_AGAIN     "Nochmals"
-  #define HINT_GPS_ON    "GPS Ein"
-  #define HINT_GPS_OFF   "GPS Aus"
-  #define HINT_BT_ON     "Bluetooth Ein"
-  #define HINT_BT_OFF    "Bluetooth Aus"
+  #define HINT_ADVERT    "Send"
+  #define HINT_OPEN      "Open"
+  #define HINT_DISCOVER  "Discover"
+  #define HINT_HIBERNATE "Hibernate"
+  #define HINT_AGAIN     "Again"
+  #define HINT_GPS_ON    "GPS on"
+  #define HINT_GPS_OFF   "GPS off"
+  #define HINT_BT_ON     "Bluetooth on"
+  #define HINT_BT_OFF    "Bluetooth off"
 #else
   #define HINT_TOGGLE   "Center: on/off"
   #define HINT_ADVERT   "Center: send"
@@ -165,11 +165,11 @@ static void formatFixAge(char* buf, size_t size, uint32_t seconds) {
 }
 
 #ifdef RAK_WISMESHTAP
-// "Alter 45s" / "Alter 12m" — readable on the GPS status row.
+// "Age 45s" / "Age 12m" — readable on the GPS status row.
 static void formatFixAgeLabel(char* buf, size_t size, uint32_t seconds) {
   char age[12];
   formatFixAge(age, sizeof(age), seconds);
-  snprintf(buf, size, "Alter %s", age);
+  snprintf(buf, size, "Age %s", age);
 }
 #endif
 #endif
@@ -699,7 +699,7 @@ public:
 #if UI_HAS_TOUCH
     if (_page == HomePage::CHATS) {
       char back_lbl[16];
-      display.translateUTF8ToBlocks(back_lbl, "Zurück", sizeof(back_lbl));
+      display.translateUTF8ToBlocks(back_lbl, "Back", sizeof(back_lbl));
       display.drawTextEllipsized(0, 2, max_left, back_lbl);
     } else
 #endif
@@ -966,7 +966,7 @@ public:
       const bool bt_on = _task->isBluetoothEnabled();
       display.setTextSize(1);
       display.setColor(UIColor::secondary_txt);
-      display.drawTextCentered(display.width() / 2, 28, bt_on ? "Bluetooth: AN" : "Bluetooth: AUS");
+      display.drawTextCentered(display.width() / 2, 28, bt_on ? "Bluetooth: ON" : "Bluetooth: OFF");
       display.setColor(UIColor::title_txt);
       drawAktionButton(display, bt_on ? HINT_BT_OFF : HINT_BT_ON);
 #else
@@ -996,7 +996,7 @@ public:
         uint32_t fix_age = nmea->getLastFixAge();
         if (fix_age == UINT32_MAX) {
 #ifdef RAK_WISMESHTAP
-          strcpy(age_buf, "kein Fix");
+          strcpy(age_buf, "no fix");
 #else
           strcpy(age_buf, "no fix");
 #endif
@@ -1018,10 +1018,10 @@ public:
       float cog_deg = 0.0f;
       if (nmea == NULL) {
         display.setColor(UIColor::secondary_txt);
-        display.drawTextCentered(display.width() / 2, y, "GPS nicht erreichbar");
+        display.drawTextCentered(display.width() / 2, y, "GPS unreachable");
       } else if (!gps_state) {
         display.setColor(UIColor::secondary_txt);
-        display.drawTextCentered(display.width() / 2, 28, "GPS: AUS");
+        display.drawTextCentered(display.width() / 2, 28, "GPS: OFF");
       } else {
         const int compass_r = 16;
         const int compass_cx = display.width() - compass_r - 3;
@@ -1037,10 +1037,10 @@ public:
         display.drawTextRightAlign(text_right, y, buf);
         y += 9;
         display.setColor(UIColor::secondary_txt);
-        display.drawTextLeftAlign(0, y, "Alter");
+        display.drawTextLeftAlign(0, y, "Age");
         display.setColor(UIColor::primary_txt);
-        if (strncmp(age_buf, "Alter ", 6) == 0)
-          display.drawTextRightAlign(text_right, y, age_buf + 6);
+        if (strncmp(age_buf, "Age ", 4) == 0)
+          display.drawTextRightAlign(text_right, y, age_buf + 4);
         else
           display.drawTextRightAlign(text_right, y, age_buf);
         if (hasFix) {
@@ -1054,7 +1054,7 @@ public:
           y += 9;
           if (y + 9 < aktionContentCeiling(display)) {
             display.setColor(UIColor::secondary_txt);
-            display.drawTextLeftAlign(0, y, "Hoehe");
+            display.drawTextLeftAlign(0, y, "Alt");
             display.setColor(UIColor::primary_txt);
             sprintf(buf, "%.0fm", nmea->getAltitude() / 1000.);
             display.drawTextRightAlign(text_right, y, buf);
@@ -1063,7 +1063,7 @@ public:
         if (cog_valid && y + 9 < aktionContentCeiling(display)) {
           y += 9;
           display.setColor(UIColor::secondary_txt);
-          display.drawTextLeftAlign(0, y, "Kurs");
+          display.drawTextLeftAlign(0, y, "Course");
           display.setColor(UIColor::primary_txt);
           sprintf(buf, "%d", (int)(cog_deg + 0.5f));
           display.drawTextRightAlign(text_right, y, buf);
@@ -1074,7 +1074,7 @@ public:
         if (!cog_valid) {
           display.setColor(UIColor::secondary_txt);
           display.drawTextCentered(compass_cx, compass_cy - 6, "No");
-          display.drawTextCentered(compass_cx, compass_cy + 2, "Kurs");
+          display.drawTextCentered(compass_cx, compass_cy + 2, "Course");
         }
       }
       display.setColor(UIColor::title_txt);
@@ -1420,7 +1420,7 @@ public:
       if (!_shutdown_armed) {
         _shutdown_armed = true;
         _shutdown_armed_ms = millis();
-        _task->showAlert("Nochmals bestätigen", 2000);
+        _task->showAlert("Confirm again", 2000);
         return true;
       }
       if ((millis() - _shutdown_armed_ms) < 250) {
