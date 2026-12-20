@@ -560,8 +560,8 @@ int ChatThreadScreen::render(DisplayDriver& display) {
     _line_scroll_max = 0;
   }
 
-  // Start the first bubble just under the title. Short threads used to sit on
-  // the bottom edge, which left a large empty gap under the title.
+  // Start the first bubble just under the title so short threads do not leave
+  // a large empty gap under the title.
   int y = list_y0;
   if (tall) y = list_y0 - _line_scroll;
 

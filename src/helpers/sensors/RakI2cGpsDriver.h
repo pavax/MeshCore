@@ -13,12 +13,14 @@ class RakI2cGpsDriver : public GpsDriver {
     bool _detected = false;
     bool _started = false;
     bool _pvtSeen = false;   // a NAV-PVT has been received since boot
+#if defined(RAK_WISMESHTAP)
     // When true, _powerPin is the shared WisBlock 3V3_S rail (WB_IO2) — also feeds TFT,
     // touch, and other slot modules. Never drive it LOW or the display blacks out / I2C hangs.
     bool _sharedRail = false;
+#endif
 
     static bool isSharedSlotRail(uint8_t powerPin) {
-#if defined(RAK_BOARD)
+#if defined(RAK_WISMESHTAP)
         return powerPin == WB_IO2;
 #else
         (void)powerPin;
@@ -47,6 +49,7 @@ class RakI2cGpsDriver : public GpsDriver {
 
         const bool shared = isSharedSlotRail(powerPin);
 
+#ifdef RAK_WISMESHTAP
 #ifndef RAK_3401
         pinMode(powerPin, OUTPUT);
         if (shared) {
@@ -63,6 +66,15 @@ class RakI2cGpsDriver : public GpsDriver {
 #else
         delay(500);
 #endif
+#else
+#ifndef RAK_3401
+        pinMode(powerPin, OUTPUT);
+        digitalWrite(powerPin, LOW);
+        delay(500);
+        digitalWrite(powerPin, HIGH);
+#endif
+        delay(500);
+#endif
 
         if (_gnss.begin(_wire)) {
             _gnss.setI2COutput(COM_TYPE_UBX);
@@ -76,12 +88,14 @@ class RakI2cGpsDriver : public GpsDriver {
             _gnss.setMeasurementRate(1000);
             _gnss.saveConfigSelective(VAL_CFG_SUBSEC_IOPORT);
             _powerPin = powerPin;
+#if defined(RAK_WISMESHTAP)
             _sharedRail = shared;
+#endif
             return true;
         }
 
 #ifndef RAK_3401
-        if (shared) {
+        if (powerPin == WB_IO2) {
             // WB_IO2 switches the 3V3_S slot rail, which also powers a serial GPS and the other
             // slot modules. Left as an input, the rail follows whatever the base board pulls it
             // to: some keep it on, others switch it off, and the serial GPS loses power (#3830).
@@ -100,13 +114,13 @@ public:
     void begin() override {
         if (!_detected) return;
 #ifndef RAK_3401
-        if (_powerPin != 0) {
-            pinMode(_powerPin, OUTPUT);
-            digitalWrite(_powerPin, HIGH);  // shared rail: re-assert only; never cut
-        }
+        pinMode(_powerPin, OUTPUT);
+        digitalWrite(_powerPin, HIGH);
 #endif
         _started = true;
+#if defined(RAK_WISMESHTAP)
         _pvtSeen = false;
+#endif
     }
 
     void reset() override {}
@@ -114,16 +128,19 @@ public:
     void stop() override {
         if (_detected) {
 #ifndef RAK_3401
-            if (_powerPin != 0) {
-                if (_sharedRail) {
-                    // Soft-off only: leave 3V3_S HIGH so TFT + FT6336 stay alive.
-                    pinMode(_powerPin, OUTPUT);
-                    digitalWrite(_powerPin, HIGH);
-                } else {
-                    pinMode(_powerPin, OUTPUT);
-                    digitalWrite(_powerPin, LOW);
-                }
+#if defined(RAK_WISMESHTAP)
+            if (_sharedRail) {
+                // Soft-off only: leave 3V3_S HIGH so TFT + FT6336 stay alive.
+                pinMode(_powerPin, OUTPUT);
+                digitalWrite(_powerPin, HIGH);
+            } else {
+                pinMode(_powerPin, OUTPUT);
+                digitalWrite(_powerPin, LOW);
             }
+#else
+            pinMode(_powerPin, OUTPUT);
+            digitalWrite(_powerPin, LOW);
+#endif
 #endif
         }
         _started = false;

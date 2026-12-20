@@ -124,14 +124,21 @@ class ST7789Spi : public OLEDDisplay {
     bool connect(){
       this->_buffheight=displayHeight / 8;
       this->_buffheight+=displayHeight % 8 ? 1:0;
+#ifndef RAK_WISMESHTAP
+      pinMode(_cs, OUTPUT);
+#endif
       pinMode(_dc, OUTPUT);
       //pinMode(_ledA, OUTPUT);
       if (_cs != (uint8_t) -1) {
         pinMode(_cs, OUTPUT);
       }
+#ifdef RAK_WISMESHTAP
       if (_rst != (uint8_t) -1) {
         pinMode(_rst, OUTPUT);
       }
+#else
+      pinMode(_rst, OUTPUT);
+#endif
 
 #ifdef ESP_PLATFORM
       _spi->begin(_clk,_miso,_mosi,-1);
@@ -140,7 +147,9 @@ class ST7789Spi : public OLEDDisplay {
 #endif
       _spi->setClockDivider (SPI_CLOCK_DIV2);
 
-      // Pulse Reset low for 10ms (skip when RST is hard-wired / unused)
+      // Pulse Reset low for 10ms
+#ifdef RAK_WISMESHTAP
+      // Skip when RST is hard-wired / unused on the TAP.
       if (_rst != (uint8_t) -1) {
         digitalWrite(_rst, HIGH);
         delay(1);
@@ -148,6 +157,13 @@ class ST7789Spi : public OLEDDisplay {
         delay(10);
         digitalWrite(_rst, HIGH);
       }
+#else
+      digitalWrite(_rst, HIGH);
+      delay(1);
+      digitalWrite(_rst, LOW);
+      delay(10);
+      digitalWrite(_rst, HIGH);
+#endif
       _spi->begin ();
       //digitalWrite(_ledA, LED_A_ON);
       return true;
@@ -198,9 +214,11 @@ class ST7789Spi : public OLEDDisplay {
               //setAddrWindow(y*8+temp,minBoundX,1,maxBoundX-minBoundX+1);
               uint32_t const pixbufcount = maxBoundX-minBoundX+1;
               uint16_t *pixbuf = (uint16_t *)rtos_malloc(2 * pixbufcount);
+#ifdef RAK_WISMESHTAP
               if (!pixbuf) {
                 continue;
               }
+#endif
               for (x = minBoundX; x <= maxBoundX; x++)
               {
                 pixbuf[x-minBoundX] = ((buffer[x + y * displayWidth]>>temp)&0x01)==1?_RGB:0;
@@ -285,10 +303,11 @@ class ST7789Spi : public OLEDDisplay {
     this->_RGB=0x00|c>>8|c<<8&0xFF00;
   }
 
+#ifdef RAK_WISMESHTAP
   // Direct RGB565 (bypasses mono buffer). Used for TAP status chrome after the
   // mono white flush. Byte order matches display(): setRGB() swaps, LE SPI.
-  // Prefer beginRgbPass/…/endRgbPass when painting many overlays — each standalone
-  // fillRgbRect used to open/close SPI, and fillRgbCircle did that per scanline,
+  // Prefer beginRgbPass/…/endRgbPass when painting many overlays. A standalone
+  // fillRgbRect opens and closes SPI, and fillRgbCircle does that per scanline,
   // leaving a long black gap after display() wiped prior overlay pixels.
   void beginRgbPass() {
     set_CS(LOW);
@@ -344,6 +363,7 @@ class ST7789Spi : public OLEDDisplay {
     fillRgbCircleInPass(cx, cy, r, color);
     endRgbPass();
   }
+#endif
   
   void displayOn(void) {
   //sendCommand(DISPLAYON);
@@ -397,6 +417,7 @@ class ST7789Spi : public OLEDDisplay {
         WriteData(madctl);
         delay(10);
         
+#ifdef RAK_WISMESHTAP
         // Set column / row address ranges from geometry (end = size-1)
         uint16_t x_end = displayWidth > 0 ? (uint16_t)(displayWidth - 1) : 0;
         uint16_t y_end = displayHeight > 0 ? (uint16_t)(displayHeight - 1) : 0;
@@ -411,6 +432,21 @@ class ST7789Spi : public OLEDDisplay {
         WriteData(0 & 0xFF);                          // YSTART = 0
         WriteData((y_end >> 8) & 0xFF);
         WriteData(y_end & 0xFF);                      // YEND
+#else
+        // Set column address range for landscape orientation (240 pixels wide)
+        sendCommand(ST77XX_CASET); //   5: Column addr set
+        WriteData(0x00); 
+        WriteData(0x00);         //    XSTART = 0
+        WriteData(0x00); 
+        WriteData(240);          //     XEND = 240
+        
+        // Set row address range for landscape orientation (135 pixels tall)
+        sendCommand(ST77XX_RASET); //   6: Row addr set
+        WriteData(0x00); 
+        WriteData(0x00);         //    YSTART = 0
+        WriteData(0x00);
+        WriteData(135);          //    YEND = 135
+#endif
         
         sendCommand(ST77XX_SLPOUT); //  7: hack
         delay(10);
