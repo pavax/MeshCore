@@ -31,9 +31,9 @@ VolatileRTCClock fallback_clock;
 AutoDiscoverRTCClock rtc_clock(fallback_clock);
 
 #if ENV_INCLUDE_GPS
-  #include <helpers/sensors/RakLocationProvider.h>
-  RakI2cGpsDriver gps_driver;
-  RakLocationProvider location(gps_driver, &rtc_clock);
+  #include <helpers/sensors/TapLocationProvider.h>
+  TapI2cGpsDriver gps_driver;
+  TapLocationProvider location(gps_driver, &rtc_clock);
   EnvironmentSensorManager sensors(location);
 #else
   EnvironmentSensorManager sensors;

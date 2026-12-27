@@ -582,7 +582,7 @@ int ChatThreadScreen::render(DisplayDriver& display) {
 
     display.setColor(UIColor::primary_txt);
     if (!tall) {
-      display.drawRoundRect(4, y, bubble_w, bubble_h, CHAT_BUBBLE_R);
+      tapDisp(display).drawRoundRect(4, y, bubble_w, bubble_h, CHAT_BUBBLE_R);
     } else {
       // Keep the outline inside the thread area so it does not cover the buttons.
       int top = y < list_y0 ? list_y0 : y;

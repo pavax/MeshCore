@@ -124,21 +124,13 @@ class ST7789Spi : public OLEDDisplay {
     bool connect(){
       this->_buffheight=displayHeight / 8;
       this->_buffheight+=displayHeight % 8 ? 1:0;
-#ifndef RAK_WISMESHTAP
       pinMode(_cs, OUTPUT);
-#endif
       pinMode(_dc, OUTPUT);
       //pinMode(_ledA, OUTPUT);
       if (_cs != (uint8_t) -1) {
         pinMode(_cs, OUTPUT);
       }  
-#ifdef RAK_WISMESHTAP
-      if (_rst != (uint8_t) -1) {
-        pinMode(_rst, OUTPUT);
-      }
-#else
       pinMode(_rst, OUTPUT);
-#endif
 
 #ifdef ESP_PLATFORM
       _spi->begin(_clk,_miso,_mosi,-1);
@@ -148,22 +140,11 @@ class ST7789Spi : public OLEDDisplay {
       _spi->setClockDivider (SPI_CLOCK_DIV2);
 
       // Pulse Reset low for 10ms
-#ifdef RAK_WISMESHTAP
-      // Skip when RST is hard-wired / unused on the TAP.
-      if (_rst != (uint8_t) -1) {
-        digitalWrite(_rst, HIGH);
-        delay(1);
-        digitalWrite(_rst, LOW);
-        delay(10);
-        digitalWrite(_rst, HIGH);
-      }
-#else
       digitalWrite(_rst, HIGH);
       delay(1);
       digitalWrite(_rst, LOW);
       delay(10);
       digitalWrite(_rst, HIGH);
-#endif
       _spi->begin ();
       //digitalWrite(_ledA, LED_A_ON);
       return true;
@@ -214,11 +195,6 @@ class ST7789Spi : public OLEDDisplay {
               //setAddrWindow(y*8+temp,minBoundX,1,maxBoundX-minBoundX+1);
               uint32_t const pixbufcount = maxBoundX-minBoundX+1;
               uint16_t *pixbuf = (uint16_t *)rtos_malloc(2 * pixbufcount);
-#ifdef RAK_WISMESHTAP
-              if (!pixbuf) {
-                continue;
-              }
-#endif
               for (x = minBoundX; x <= maxBoundX; x++)
               {
                 pixbuf[x-minBoundX] = ((buffer[x + y * displayWidth]>>temp)&0x01)==1?_RGB:0;
@@ -302,68 +278,6 @@ class ST7789Spi : public OLEDDisplay {
 
     this->_RGB=0x00|c>>8|c<<8&0xFF00;
   }
-
-#ifdef RAK_WISMESHTAP
-  // Direct RGB565 (bypasses mono buffer). Used for TAP status chrome after the
-  // mono white flush. Byte order matches display(): setRGB() swaps, LE SPI.
-  // Prefer beginRgbPass/…/endRgbPass when painting many overlays. A standalone
-  // fillRgbRect opens and closes SPI, and fillRgbCircle does that per scanline,
-  // leaving a long black gap after display() wiped prior overlay pixels.
-  void beginRgbPass() {
-    set_CS(LOW);
-    _spi->beginTransaction(_spiSettings);
-  }
-
-  void endRgbPass() {
-    _spi->endTransaction();
-    set_CS(HIGH);
-  }
-
-  // Caller must hold beginRgbPass() (or equivalent CS/transaction).
-  void fillRgbRectInPass(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color) {
-    if (w == 0 || h == 0) return;
-    uint16_t wire = (uint16_t)((color >> 8) | (color << 8));
-    setAddrWindow(x, y, w, h);
-    uint32_t n = (uint32_t)w * (uint32_t)h;
-    while (n--) {
-      _spi->transfer((uint8_t)(wire & 0xFF));
-      _spi->transfer((uint8_t)(wire >> 8));
-    }
-  }
-
-  // One setAddrWindow for the bbox; outside pixels written black (page dots sit on
-  // a cleared black field after mono display()). Avoids 2r+1 CASET/RASET round-trips.
-  void fillRgbCircleInPass(int16_t cx, int16_t cy, int16_t r, uint16_t color) {
-    if (r <= 0) return;
-    uint16_t wire = (uint16_t)((color >> 8) | (color << 8));
-    const uint16_t black = 0;
-    const int32_t rr = (int32_t)r * (int32_t)r;
-    const uint16_t d = (uint16_t)(2 * r + 1);
-    setAddrWindow((uint16_t)(cx - r), (uint16_t)(cy - r), d, d);
-    for (int16_t dy = -r; dy <= r; dy++) {
-      for (int16_t dx = -r; dx <= r; dx++) {
-        const uint16_t pix =
-            ((int32_t)dx * (int32_t)dx + (int32_t)dy * (int32_t)dy <= rr) ? wire : black;
-        _spi->transfer((uint8_t)(pix & 0xFF));
-        _spi->transfer((uint8_t)(pix >> 8));
-      }
-    }
-  }
-
-  void fillRgbRect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color) {
-    if (w == 0 || h == 0) return;
-    beginRgbPass();
-    fillRgbRectInPass(x, y, w, h, color);
-    endRgbPass();
-  }
-
-  void fillRgbCircle(int16_t cx, int16_t cy, int16_t r, uint16_t color) {
-    if (r <= 0) return;
-    beginRgbPass();
-    fillRgbCircleInPass(cx, cy, r, color);
-    endRgbPass();
-  }
-#endif
   
   void displayOn(void) {
   //sendCommand(DISPLAYON);
@@ -417,22 +331,6 @@ class ST7789Spi : public OLEDDisplay {
         WriteData(madctl);
         delay(10);
         
-#ifdef RAK_WISMESHTAP
-        // Set column / row address ranges from geometry (end = size-1)
-        uint16_t x_end = displayWidth > 0 ? (uint16_t)(displayWidth - 1) : 0;
-        uint16_t y_end = displayHeight > 0 ? (uint16_t)(displayHeight - 1) : 0;
-        sendCommand(ST77XX_CASET); //   5: Column addr set
-        WriteData((0 >> 8) & 0xFF);
-        WriteData(0 & 0xFF);                          // XSTART = 0
-        WriteData((x_end >> 8) & 0xFF);
-        WriteData(x_end & 0xFF);                      // XEND
-
-        sendCommand(ST77XX_RASET); //   6: Row addr set
-        WriteData((0 >> 8) & 0xFF);
-        WriteData(0 & 0xFF);                          // YSTART = 0
-        WriteData((y_end >> 8) & 0xFF);
-        WriteData(y_end & 0xFF);                      // YEND
-#else
         // Set column address range for landscape orientation (240 pixels wide)
         sendCommand(ST77XX_CASET); //   5: Column addr set
         WriteData(0x00); 
@@ -446,7 +344,6 @@ class ST7789Spi : public OLEDDisplay {
         WriteData(0x00);         //    YSTART = 0
         WriteData(0x00);
         WriteData(135);          //    YEND = 135
-#endif
         
         sendCommand(ST77XX_SLPOUT); //  7: hack
         delay(10);
