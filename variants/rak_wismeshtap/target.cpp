@@ -10,8 +10,9 @@ RAK4631Board board;
 
 #ifdef DISPLAY_CLASS
   DISPLAY_CLASS display;
-#ifdef RAK_WISMESHTAP
-  // Hold 5 s to hibernate (SYSTEMOFF). Shorter holds stay a click / page step.
+#if UI_HAS_TOUCH
+  // companion-touch: hold 5 s to hibernate (SYSTEMOFF). companion-new has no touch input,
+  // so its long press is "select" and keeps the usual 1 s.
   MomentaryButton user_btn(PIN_USER_BTN, 5000, true, true);
 #else
   MomentaryButton user_btn(PIN_USER_BTN, 1000, true, true);
