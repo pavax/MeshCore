@@ -29,6 +29,17 @@ pio run -e RAK_wismeshtap_companion_radio_ble
 
 USB companion env: `RAK_wismeshtap_companion_radio_usb`.
 
+Stock UI env: `RAK_wismeshtap_stock_companion_radio_ble_`. It compiles `companion-new` without the touch driver, and the housing button drives it:
+
+| Press | Action |
+|---|---|
+| Click | Next page, or next unread message. With the screen off, only wakes it |
+| Double click | Previous page |
+| Hold 1 s | Select: toggle Bluetooth or GPS, send advert, discover repeaters, hibernate, dismiss messages |
+| Hold 1 s in the first 8 s after boot | CLI rescue on USB serial |
+
+The screen turns off after 15 s on battery and stays on with USB power. An `auto_off` value saved by the touch firmware (0, never off) still applies; reset it with `set ui.auto_off_delay 15`. Hibernate is on the last page, and a button press wakes the TAP. Release the button right away: holding it through boot enters CLI rescue, and the phone app cannot connect until a restart.
+
 Artifacts:
 
 - `.pio/build/RAK_wismeshtap_companion_radio_ble/firmware.hex`
