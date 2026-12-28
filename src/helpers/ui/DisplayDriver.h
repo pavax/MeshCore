@@ -22,10 +22,6 @@ public:
   int width() const { return _w; }
   int height() const { return _h; }
 
-  // TAP ST7789: switch a frame between the stretched 128×64 grid and native
-  // panel pixels (320×240). Other drivers ignore this.
-  virtual void setNativePixels(bool enabled) { (void)enabled; }
-
   virtual bool isOn() = 0;
   virtual bool isEink() { return false; } // default to non-eink, override in eink drivers
   virtual void forceFullRefresh() {} // next refresh will be full for eink
@@ -43,22 +39,6 @@ public:
   virtual void printWordWrap(const char* str, int max_width) { print(str); }   // fallback to basic print() if no override
   virtual void fillRect(int x, int y, int w, int h) = 0;
   virtual void drawRect(int x, int y, int w, int h) = 0;
-  // Rounded outline in the current draw buffer. Default falls back to a square rect.
-  virtual void drawRoundRect(int x, int y, int w, int h, int radius) {
-    (void)radius;
-    drawRect(x, y, w, h);
-  }
-  // Optional geometry (default no-op). ST7789 implements for TAP page dots.
-  virtual void fillCircle(int x, int y, int radius) { (void)x; (void)y; (void)radius; }
-  // Direct RGB565 rect (no mono buffer). Used to patch charge-fill without a full frame flush.
-  virtual void fillRgbDirect(int x, int y, int w, int h, ColorVal c) {
-    (void)x; (void)y; (void)w; (void)h; (void)c;
-  }
-  // Meshtastic-style COG rose: circle + north arrow + "N". headingDeg = COG; top = forward.
-  // When !valid, draws the ring and leaves the caller to stamp status text.
-  virtual void drawCompassRose(int cx, int cy, int radius, bool valid, float headingDeg) {
-    (void)cx; (void)cy; (void)radius; (void)valid; (void)headingDeg;
-  }
   virtual void drawXbm(int x, int y, const uint8_t* bits, int w, int h) = 0;
   virtual uint16_t getTextWidth(const char* str) = 0;
   virtual void drawTextCentered(int mid_x, int y, const char* str) {   // helper method (override to optimise)

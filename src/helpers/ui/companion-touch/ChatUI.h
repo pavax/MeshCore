@@ -4,12 +4,12 @@
 
 #include "ChatStore.h"
 #include "VirtualKeyboard.h"
-#include <helpers/ui/UIScreen.h>
+#include "TapUIScreen.h"
 #include <string.h>
 
 class UITask;
 
-class ChatsListScreen : public UIScreen {
+class ChatsListScreen : public TapUIScreen {
   UITask* _task;
   int _sel;
   int _scroll;
@@ -22,7 +22,7 @@ public:
   bool handleTap(int16_t lx, int16_t ly) override;
 };
 
-class ChatThreadScreen : public UIScreen {
+class ChatThreadScreen : public TapUIScreen {
   UITask* _task;
   uint8_t _kind;
   uint8_t _channel_idx;
@@ -48,7 +48,7 @@ public:
   bool handleTap(int16_t lx, int16_t ly) override;
 };
 
-class ChatComposeScreen : public UIScreen {
+class ChatComposeScreen : public TapUIScreen {
   UITask* _task;
   VirtualKeyboard _kb;
 

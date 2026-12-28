@@ -1,6 +1,7 @@
 #include "UITask.h"
 #include <helpers/TxtDataHelpers.h>
 #include "target.h"
+#include <helpers/sensors/TapLocationProvider.h>
 #include <time.h>
 #include <RTClib.h>
 #ifdef ENABLE_WIFI_INTERFACE
@@ -67,7 +68,7 @@
 
 #include "icons.h"
 
-class SplashScreen : public UIScreen {
+class SplashScreen : public TapUIScreen {
   UITask* _task;
   unsigned long dismiss_after;
   char _version_info[12];
@@ -142,6 +143,10 @@ public:
 };
 
 #if ENV_INCLUDE_GPS == 1
+static TapLocationProvider* tapLocation(LocationProvider* location) {
+  return location ? static_cast<TapLocationProvider*>(location) : nullptr;
+}
+
 // exact period with the largest unit that divides it: "30s", "5m", "2h"
 static void formatGpsPeriod(char* buf, size_t size, uint32_t seconds) {
   if (seconds % 3600 == 0) {
@@ -179,7 +184,7 @@ struct AdvertPath {
   uint32_t recv_timestamp;
 };
 
-class HomeScreen : public UIScreen {
+class HomeScreen : public TapUIScreen {
   enum HomePage {
     FIRST,
     RECENT,
@@ -529,11 +534,11 @@ public:
     }
     if (fillWidth == _batt_fill) return;
     if (fillWidth < _batt_fill) {
-      display.fillRgbDirect(_batt_fx + fillWidth, _batt_fy,
+      tapDisp(display).fillRgbDirect(_batt_fx + fillWidth, _batt_fy,
                             _batt_fill - fillWidth, _batt_fh,
                             UIColor::window_bkg);
     } else {
-      display.fillRgbDirect(_batt_fx + _batt_fill, _batt_fy,
+      tapDisp(display).fillRgbDirect(_batt_fx + _batt_fill, _batt_fy,
                             fillWidth - _batt_fill, _batt_fh, kChargeGreen);
     }
     _batt_fill = (int16_t)fillWidth;
@@ -737,10 +742,10 @@ public:
       const int cy = y + 1;
       if (i == _page) {
         display.setColor(selected_dot);
-        display.fillCircle(cx, cy, 2);
+        tapDisp(display).fillCircle(cx, cy, 2);
       } else {
         display.setColor(idle_dot);
-        display.fillCircle(cx, cy, 1);
+        tapDisp(display).fillCircle(cx, cy, 1);
       }
     }
 
@@ -1028,7 +1033,9 @@ public:
         const int compass_cy = 29;
         const int text_right = compass_cx - compass_r - 2;
 
-        cog_valid = nmea->getCourseOverGroundDeg(cog_deg);
+        if (TapLocationProvider* tap_nmea = tapLocation(nmea)) {
+          cog_valid = tap_nmea->getCourseOverGroundDeg(cog_deg);
+        }
 
         display.setColor(UIColor::secondary_txt);
         display.drawTextLeftAlign(0, y, "Sat");
@@ -1070,7 +1077,7 @@ public:
         }
 
         display.setColor(UIColor::primary_txt);
-        display.drawCompassRose(compass_cx, compass_cy, compass_r, cog_valid, cog_deg);
+        tapDisp(display).drawCompassRose(compass_cx, compass_cy, compass_r, cog_valid, cog_deg);
         if (!cog_valid) {
           display.setColor(UIColor::secondary_txt);
           display.drawTextCentered(compass_cx, compass_cy - 6, "No");
@@ -1516,7 +1523,7 @@ public:
 };
 
 #if UI_HAS_TOUCH
-class NameEditScreen : public UIScreen {
+class NameEditScreen : public TapUIScreen {
   UITask* _task;
   VirtualKeyboard _kb;
   bool _dirty;
@@ -1587,7 +1594,7 @@ public:
   #define UI_MSG_PREVIEW_SIZE 78
 #endif
 
-class MsgPreviewScreen : public UIScreen {
+class MsgPreviewScreen : public TapUIScreen {
   UITask* _task;
   mesh::RTCClock* _rtc;
 
@@ -1986,7 +1993,7 @@ void UITask::userLedHandler() {
 #endif
 }
 
-void UITask::setCurrScreen(UIScreen* c) {
+void UITask::setCurrScreen(TapUIScreen* c) {
   curr = c;
   _next_refresh = 100;
 }
@@ -2242,7 +2249,7 @@ void UITask::loop() {
 #if defined(RAK_WISMESHTAP) && defined(UI_HAS_TOUCH) && UI_HAS_TOUCH
       const bool native_ui = (curr == chats_list || curr == chat_thread ||
                               curr == chat_compose || curr == name_edit);
-      _display->setNativePixels(native_ui);
+      tapDisp(_display)->setNativePixels(native_ui);
 #endif
       _display->startFrame();
       int delay_millis = curr->render(*_display);
@@ -2261,7 +2268,7 @@ void UITask::loop() {
       }
       _display->endFrame();
 #ifdef RAK_WISMESHTAP
-      _display->setNativePixels(false);
+      tapDisp(_display)->setNativePixels(false);
 #endif
 #ifdef RAK_WISMESHTAP
       if (curr == home) {
@@ -2310,7 +2317,7 @@ void UITask::loop() {
       if(!board.isExternalPowered()) {
         if (_display != NULL) {
 #ifdef RAK_WISMESHTAP
-          _display->setNativePixels(false);
+          tapDisp(_display)->setNativePixels(false);
 #endif
           _display->startFrame();
           _display->setTextSize(2);

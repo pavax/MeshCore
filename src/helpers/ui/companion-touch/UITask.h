@@ -3,6 +3,7 @@
 #include <MeshCore.h>
 #include <helpers/ui/DisplayDriver.h>
 #include <helpers/ui/UIScreen.h>
+#include "TapUIScreen.h"
 #include <helpers/SensorManager.h>
 #include <helpers/BaseChatMesh.h>
 #include <helpers/MultiSerialInterface.h>
@@ -101,17 +102,17 @@ class UITask : public AbstractUITask {
   unsigned long _unlock_until = 0;
 #endif
 
-  UIScreen* splash;
-  UIScreen* home;
-  UIScreen* msg_preview;
-  UIScreen* name_edit;
+  TapUIScreen* splash;
+  TapUIScreen* home;
+  TapUIScreen* msg_preview;
+  TapUIScreen* name_edit;
 #if defined(UI_HAS_TOUCH) && UI_HAS_TOUCH
-  UIScreen* chats_list;
-  UIScreen* chat_thread;
-  UIScreen* chat_compose;
+  TapUIScreen* chats_list;
+  TapUIScreen* chat_thread;
+  TapUIScreen* chat_compose;
   ChatStore _chat;
 #endif
-  UIScreen* curr;
+  TapUIScreen* curr;
 
   void userLedHandler();
 
@@ -125,7 +126,7 @@ class UITask : public AbstractUITask {
   void lockButtons(bool lock);
 #endif
 
-  void setCurrScreen(UIScreen* c);
+  void setCurrScreen(TapUIScreen* c);
 
 public:
 
